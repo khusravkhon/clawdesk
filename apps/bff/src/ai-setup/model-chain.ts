@@ -107,8 +107,28 @@ export async function writeChain(gateway: GatewayService, agentId: string, chain
 }
 
 export async function readCatalog(gateway: GatewayService): Promise<CatalogModel[]> {
-  const res = await gateway.request<{ models?: CatalogModel[] }>("models.list", { view: "all" });
-  return withClaudePlanModels(res.models ?? []);
+  const [res, auth] = await Promise.all([
+    gateway.request<{ models?: CatalogModel[] }>("models.list", { view: "all" }),
+    // Only narrows the list: without it the catalog is what OpenClaw says.
+    gateway.request<{ providers?: AuthProvider[] }>("models.authStatus", { agentId: "main" }).catch(() => ({ providers: [] })),
+  ]);
+  return withClaudePlanModels(withoutSynthesizedCodexModels(res.models ?? [], auth.providers ?? []));
+}
+
+export type AuthProvider = { provider?: string; apiKey?: unknown; profiles?: { type?: string }[] };
+
+// OpenClaw 2026.8.35 adds an openai/gpt-5.5 row for every ChatGPT sign-in even when the account's own catalog
+// omits it (docs/providers/openai.md, "Catalog recovery"), and marks it available. On such an account OpenAI
+// answers model_not_found, and OpenClaw then holds the whole sign-in in cooldown, so the backups fail too
+// (seen 29.11.2026). With an API key the model is real and stays.
+// shortcut: checks the main agent's sign-in; a junior with its own OpenAI key loses this one choice. Read auth per agent if that matters.
+const SYNTHESIZED_FOR_CHATGPT = new Set(["gpt-5.5"]);
+
+export function withoutSynthesizedCodexModels(models: CatalogModel[], providers: AuthProvider[]): CatalogModel[] {
+  const openai = providers.find((p) => p.provider === "openai");
+  const types = (openai?.profiles ?? []).map((p) => p.type);
+  if (!types.includes("oauth") || types.includes("api_key") || openai?.apiKey) return models;
+  return models.map((m) => (m.provider === "openai" && SYNTHESIZED_FOR_CHATGPT.has(m.id) ? { ...m, available: false } : m));
 }
 
 // OpenClaw 2026.8.35's Claude plan catalog lacks the newest models, yet the plan runs them (each checked live, 21.11.2026).

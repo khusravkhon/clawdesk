@@ -72,7 +72,7 @@ export async function createJuniorAgent(deps: CreateAgentDeps, req: CreateAgentR
   const picked = req.ai === "inherit" && req.model && mainChain.length && req.model !== baseRef(mainChain[0]!) ? req.model : null;
   if (picked) {
     const provider = baseRef(mainChain[0]!).split("/")[0];
-    if (!(await readCatalog(gateway)).some((m) => `${m.provider}/${m.id}` === picked && m.provider === provider)) {
+    if (!(await readCatalog(gateway)).some((m) => `${m.provider}/${m.id}` === picked && m.provider === provider && m.available)) {
       throw new CreateAgentError("invalid_values", `unknown model for the main agent's AI: ${picked}`);
     }
   }

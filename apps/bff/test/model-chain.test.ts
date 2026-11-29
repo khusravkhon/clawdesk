@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { FREE_MODEL_REF } from "@clawdesk/shared";
 import { describe, expect, it } from "vitest";
-import { assertRoomForBackup, baseRef, chainFromSetting, choicesFor, followerIds, ModelChainError, syncFollowers, toOptions, validateChain, withBackup } from "../src/ai-setup/model-chain.js";
+import { assertRoomForBackup, baseRef, chainFromSetting, choicesFor, followerIds, ModelChainError, syncFollowers, toOptions, validateChain, withBackup, withoutSynthesizedCodexModels } from "../src/ai-setup/model-chain.js";
 import { openDb } from "../src/db/client.js";
 import { agents } from "../src/db/schema.js";
 import type { GatewayService } from "../src/gateway/gateway-service.js";
@@ -50,6 +50,21 @@ describe("model chain", () => {
     const chain = ["google/gemini-3.7-flash"];
     expect(choicesFor("main", chain, catalog).map((c) => c.ref)).toEqual(["google/gemini-flash-latest", "deepseek/deepseek-v4-flash"]);
     expect(choicesFor("helper", chain, catalog).map((c) => c.ref)).toContain("freellmapi/auto");
+  });
+
+  it("does not offer the GPT-5.5 row OpenClaw adds to every ChatGPT sign-in; an API key keeps it", () => {
+    const openai = [
+      { id: "gpt-5.5", provider: "openai", available: true },
+      { id: "gpt-5.6-sol", provider: "openai", available: true },
+      { id: "gpt-5.5", provider: "other", available: true },
+    ];
+    const ready = (providers: Parameters<typeof withoutSynthesizedCodexModels>[1]) =>
+      withoutSynthesizedCodexModels(openai, providers).filter((m) => m.available).map((m) => `${m.provider}/${m.id}`);
+    expect(ready([{ provider: "openai", profiles: [{ type: "oauth" }] }])).toEqual(["openai/gpt-5.6-sol", "other/gpt-5.5"]);
+    expect(choicesFor("main", [], withoutSynthesizedCodexModels(openai, [{ provider: "openai", profiles: [{ type: "oauth" }] }])).map((c) => c.ref)).not.toContain("openai/gpt-5.5");
+    for (const withKey of [[{ provider: "openai", profiles: [{ type: "oauth" }, { type: "api_key" }] }], [{ provider: "openai", profiles: [{ type: "oauth" }], apiKey: { source: "env" } }], [{ provider: "openai", profiles: [{ type: "api_key" }] }], []]) {
+      expect(ready(withKey)).toContain("openai/gpt-5.5");
+    }
   });
 
   it("validates a chain before saving", () => {
