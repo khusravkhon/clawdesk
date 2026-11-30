@@ -92,7 +92,6 @@ onMounted(load);
                 <div class="model">{{ agent.model ?? t("agents.noModel") }}</div>
               </div>
             </header>
-            <p v-if="agent.purpose" class="purpose">{{ agent.purpose }}</p>
             <div class="tags">
               <code>{{ agent.id }}</code>
               <n-tag v-if="agent.canAskMain" size="small" type="success" :bordered="false">{{ t("agents.canAskMain") }}</n-tag>
@@ -203,7 +202,6 @@ onMounted(load);
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 14px;
-  align-items: start;
 }
 .agent {
   display: flex;
@@ -239,12 +237,6 @@ onMounted(load);
 .model {
   font-size: 12.5px;
   color: var(--muted);
-}
-.purpose {
-  margin: 0;
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: var(--text-2);
 }
 .tags {
   display: flex;

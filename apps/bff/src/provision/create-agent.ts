@@ -38,6 +38,23 @@ export type CreateAgentDeps = {
 /** Where a sandboxed junior sees its folder: inside its workspace, where OpenClaw's file tools work. */
 export const SANDBOX_FOLDERS = "/workspace/folders";
 
+/**
+ * OpenClaw 2026.8.35 can answer agents.create before the next call sees the agent: agents.update and the
+ * rollback's agents.delete both got "agent … not found", and the agent turned up later as one "created outside
+ * the panel" (seen 30.11.2026 on a busy Gateway). So "not found" right after creating means "not yet".
+ */
+async function whenVisible<T>(call: () => Promise<T>): Promise<T> {
+  const waits = [500, 1000, 2000, 4000, 8000];
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await call();
+    } catch (error) {
+      if (attempt >= waits.length || !/not found/i.test((error as Error).message)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, waits[attempt]));
+    }
+  }
+}
+
 export class CreateAgentError extends Error {
   constructor(
     readonly code: "invalid_template" | "invalid_values",
@@ -69,7 +86,9 @@ export async function createJuniorAgent(deps: CreateAgentDeps, req: CreateAgentR
   // "Same as main" takes the main agent's whole chain, backups included (kept in sync by syncFollowers).
   const mainChain = req.ai === "inherit" ? await readChain(gateway, "main") : [];
   // Another model of the main agent's provider: its credentials, its own chain (it no longer follows the main one).
-  const picked = req.ai === "inherit" && req.model && mainChain.length && req.model !== baseRef(mainChain[0]!) ? req.model : null;
+  // The builder sends the main model as the chain holds it, with its pinned sign-in ("…@openai:setup-…"): that is still the main model.
+  const wanted = req.model ? baseRef(req.model) : null;
+  const picked = req.ai === "inherit" && wanted && mainChain.length && wanted !== baseRef(mainChain[0]!) ? wanted : null;
   if (picked) {
     const provider = baseRef(mainChain[0]!).split("/")[0];
     if (!(await readCatalog(gateway)).some((m) => `${m.provider}/${m.id}` === picked && m.provider === provider && m.available)) {
@@ -110,14 +129,14 @@ export async function createJuniorAgent(deps: CreateAgentDeps, req: CreateAgentR
           createdAgentId = res.agentId;
         },
         undo: async () => {
-          await gateway.request("agents.delete", { agentId: createdAgentId, deleteFiles: true });
+          await whenVisible(() => gateway.request("agents.delete", { agentId: createdAgentId, deleteFiles: true }));
         },
       },
       {
         name: "agents.update",
         run: async () => {
           if (createdAgentId !== agentId) throw new Error(`gateway assigned id "${createdAgentId}" instead of "${agentId}"`);
-          await gateway.request("agents.update", { agentId, name: displayName });
+          await whenVisible(() => gateway.request("agents.update", { agentId, name: displayName }));
         },
       },
       {
