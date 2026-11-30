@@ -24,10 +24,13 @@ it("a junior on the main agent's Claude plan can run Sonnet, with its own chain"
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "clawdesk-plan-"));
   const { db, close } = openDb(path.join(dir, "panel.sqlite"));
   const patches: string[] = [];
+  const renamed = new Set<string>();
   const gateway = {
     request: async (method: string, params: Record<string, unknown>) => {
       if (method === "agents.list") return { agents: [{ id: "main" }] };
       if (method === "agents.create") return { agentId: params.name };
+      // The Gateway does not see a new agent at once: the first rename is refused.
+      if (method === "agents.update" && !renamed.has(params.agentId as string)) { renamed.add(params.agentId as string); throw new Error(`agent "${params.agentId}" not found`); }
       if (method === "models.list") return { models: [{ id: "claude-opus-5", provider: "claude-cli", available: true }] };
       if (method === "config.get") return { hash: "h", config: { agents: { entries: { main: { model: { primary: "claude-cli/claude-opus-5", fallbacks: ["google/gemini-flash-latest"] } } } } } };
       if (method === "config.patch") patches.push(params.raw as string);
@@ -43,6 +46,9 @@ it("a junior on the main agent's Claude plan can run Sonnet, with its own chain"
     // Its own models: the main agent's changes are not copied over it.
     expect(db.select().from(agents).where(eq(agents.id, res.agentId)).get()!.model).toBeNull();
     await expect(createJuniorAgent(deps, CreateAgentRequest.parse({ ...base, model: "openai/gpt-5" }))).rejects.toThrow(/unknown model/);
+    // The main model sent with its pinned sign-in is "same as main", not another model.
+    const same = await createJuniorAgent(deps, CreateAgentRequest.parse({ ...base, templateId: "trainer", model: "claude-cli/claude-opus-5@claude-cli:setup-1" }));
+    expect(db.select().from(agents).where(eq(agents.id, same.agentId)).get()!.model).toBe("claude-cli/claude-opus-5");
   } finally {
     close();
     fs.rmSync(dir, { recursive: true, force: true });
