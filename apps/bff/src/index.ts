@@ -182,6 +182,7 @@ async function repairStartup(): Promise<void> {
     ["pending memory notes", () => notes.retryPending()],
     // MCP servers added elsewhere (Notion on the data sources screen) stay with the main agent.
     ["MCP access per agent", () => mcp.syncAccess()],
+    ["Telegram bots left by a failed connection", () => telegram.removeUnfinishedBots()],
     ["Telegram files and voice messages", () => telegram.ensureMedia()],
     // Last: the limit may pause scheduled jobs, and that should happen after they are in place.
     ["spending limits", () => budget.enforce(Intl.DateTimeFormat().resolvedOptions().timeZone)],

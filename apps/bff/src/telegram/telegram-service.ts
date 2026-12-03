@@ -203,7 +203,22 @@ export class TelegramService {
     });
   }
 
+  /**
+   * A failed "add bot" can leave its account behind: the config is written, the Gateway's answer is lost and the
+   * panel never saves the bot. The retry then adds a second account with the same token, and OpenClaw refuses
+   * both ("Duplicate Telegram bot token", seen 3.12.2026). Such an account has a panel-made id and no saved bot.
+   */
+  async removeUnfinishedBots(): Promise<void> {
+    const { config } = await getConfig<TelegramRoot>(this.gateway);
+    const unfinished = Object.keys(config.channels?.telegram?.accounts ?? {}).filter((id) => /^bot-[0-9a-f]{8}-[0-9a-f]{3}$/.test(id) && !this.#bot(id));
+    if (!unfinished.length) return;
+    const bindings = unfinished.reduce((left, id) => this.#withoutBotRoute(left, id), config.bindings ?? []);
+    await this.#patchMaybeRestarting({ channels: { telegram: { accounts: Object.fromEntries(unfinished.map((id) => [id, null])) } }, bindings }, this.gateway.generation);
+    this.logger.warn({ accounts: unfinished }, "removed telegram bots left by a failed connection");
+  }
+
   async addBot(token: string, agentId: string): Promise<TelegramBotDto> {
+    await this.removeUnfinishedBots();
     const accountId = (await this.accounts()).length ? `bot-${crypto.randomUUID().slice(0, 12)}` : "default";
     await this.connect(token, agentId, accountId);
     return (await this.accounts()).find((a) => a.accountId === accountId)!;
