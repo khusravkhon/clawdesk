@@ -195,6 +195,21 @@ describe("Telegram bot accounts", () => {
     expect((await telegram.status()).owner?.id).toBe("42");
   });
 
+  it("removes the account a failed connection left behind, and nothing else", async () => {
+    owner();
+    const kept = await telegram.addBot("new-token", "junior");
+    // The first try of another bot: in the config, but the panel never saved it.
+    config.channels.telegram.accounts["bot-8e1746b5-389"] = { enabled: true, botToken: { source: "store", id: "LEFT" } };
+    config.channels.telegram.accounts["made-by-hand"] = { enabled: false };
+    config.bindings.push({ agentId: "junior", match: { channel: "telegram", accountId: "bot-8e1746b5-389" } });
+    await telegram.removeUnfinishedBots();
+    expect(Object.keys(config.channels.telegram.accounts).sort()).toEqual(["default", kept.accountId, "made-by-hand"].sort());
+    expect(config.bindings.map((b: any) => b.match.accountId).sort()).toEqual(["default", kept.accountId].sort());
+    const patches = calls.filter((c) => c.method === "config.patch").length;
+    await telegram.removeUnfinishedBots();
+    expect(calls.filter((c) => c.method === "config.patch")).toHaveLength(patches);
+  });
+
   it("rejects duplicate bots and nonexistent agents before modifying config", async () => {
     await expect(telegram.addBot("duplicate", "junior")).rejects.toThrow(/already connected/);
     await expect(telegram.addBot("new-token", "missing")).rejects.toThrow(/unknown agent/);
