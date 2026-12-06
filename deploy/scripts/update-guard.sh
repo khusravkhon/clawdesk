@@ -56,9 +56,9 @@ console.log(`backup: ${r.name}`);'
     guard_warn "This version cannot make backups yet; updating without one."
   elif [[ "${CLAWDESK_UPDATE_SKIP_BACKUP:-}" == 1 ]]; then
     guard_warn "The backup failed; updating anyway (CLAWDESK_UPDATE_SKIP_BACKUP=1)."
-    printf '%s\n' "$out" | tail -5
+    printf '%s\n' "$out" | tail -20
   else
-    printf '%s\n' "$out" | tail -5
+    printf '%s\n' "$out" | tail -20
     echo "The backup before the update failed, so nothing was changed. Fix the cause (often: disk full) and run the update again."
     echo "To update without a backup: CLAWDESK_UPDATE_SKIP_BACKUP=1"
     GUARD=0
