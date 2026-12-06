@@ -1,0 +1,70 @@
+import type { Locale } from "@clawdesk/shared";
+import type { Logger } from "pino";
+
+// "Alarm": the owner hears in Telegram that something in the panel failed, instead of finding it in the logs.
+// Two sources: an action the owner started that ended in a 5xx, and anything the panel logged as an error.
+
+const TITLE: Record<Locale, string> = {
+  ru: "🚨 ClawDesk: ошибка",
+  en: "🚨 ClawDesk: error",
+  tg: "🚨 ClawDesk: хато",
+};
+const REPEATS: Record<Locale, (n: number) => string> = {
+  ru: (n) => `Повторилась ещё ${n} раз с прошлого сообщения.`,
+  en: (n) => `Happened ${n} more time(s) since the last message.`,
+  tg: (n) => `Аз паёми охирин боз ${n} маротиба такрор шуд.`,
+};
+
+/** The same error is sent once in this window; the next message says how often it came back. */
+const QUIET_MS = 30 * 60_000;
+const MAX_DETAIL = 700;
+
+/** Secrets must not reach a chat: bot tokens, bearer values and anything long enough to be a key. */
+export function scrub(text: string): string {
+  return text
+    .replace(/\b\d{6,}:[A-Za-z0-9_-]{30,}/g, "[hidden]")
+    .replace(/(bearer|token|apikey|api_key|password|secret)(["'\s:=]+)[^\s"',}]+/gi, "$1$2[hidden]")
+    .replace(/\b[A-Za-z0-9_-]{32,}\b/g, "[hidden]");
+}
+
+/** One key for "the same error": ids, numbers and quoted names differ from one occurrence to the next. */
+export function alertKey(what: string, detail: string): string {
+  return `${what}|${detail}`.toLowerCase().replace(/"[^"]*"/g, '""').replace(/[0-9a-f]{8}-[0-9a-f-]{3,}/g, "#").replace(/\d+/g, "#").slice(0, 300);
+}
+
+export class AlertService {
+  // shortcut: kept in memory, so a restart forgets what was sent; move to the database if repeats after restarts annoy.
+  #sent = new Map<string, { at: number; repeats: number }>();
+
+  constructor(private readonly deps: { send: (text: string) => Promise<void>; locale: () => Locale; version: string; logger: Logger; now?: () => number }) {}
+
+  /** Never throws and never waits: an alert must not break or slow what it reports. */
+  report(what: string, detail = ""): void {
+    try {
+      this.#report(what, detail);
+    } catch (error) {
+      this.deps.logger.warn({ reason: (error as Error).message }, "alert not delivered");
+    }
+  }
+
+  #report(what: string, detail: string): void {
+    const now = (this.deps.now ?? Date.now)();
+    const key = alertKey(what, detail);
+    const last = this.#sent.get(key);
+    if (last && now - last.at < QUIET_MS) {
+      last.repeats++;
+      return;
+    }
+    this.#sent.set(key, { at: now, repeats: 0 });
+    const locale = this.deps.locale();
+    const text = [
+      TITLE[locale],
+      scrub(what),
+      scrub(detail).slice(0, MAX_DETAIL),
+      last?.repeats ? REPEATS[locale](last.repeats) : "",
+      `v${this.deps.version} · ${new Date(now).toISOString().slice(0, 16).replace("T", " ")} UTC`,
+    ].filter(Boolean).join("\n");
+    // A warning, never an error: an error here would raise an alert about the alert.
+    void this.deps.send(text).catch((error: Error) => this.deps.logger.warn({ reason: error.message }, "alert not delivered"));
+  }
+}
