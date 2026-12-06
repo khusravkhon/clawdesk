@@ -301,6 +301,8 @@ export async function deleteAgentInGateway(gateway: GatewayService, agentId: str
   try {
     return await gateway.request("agents.delete", { agentId, deleteFiles: true });
   } catch (error) {
+    // Already gone (a rollback removed it while the list still showed it): deleting it is done.
+    if (/agent ".*" not found/i.test(String((error as Error).message))) return {};
     if (!/configuration was saved but its application/i.test(String((error as Error).message))) throw error;
     const list = await gateway.request<{ agents: { id: string }[] }>("agents.list", {});
     if (list.agents.some((a) => a.id === agentId)) throw error;

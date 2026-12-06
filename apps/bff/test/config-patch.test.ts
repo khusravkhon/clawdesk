@@ -17,6 +17,16 @@ describe("serialized config mutations", () => {
     expect(order).toEqual(["config.get", "config.patch", "config.get", "config.patch"]);
   });
 
+  it("waits three minutes for config.patch: a busy Gateway saves the patch but answers late", async () => {
+    const waits: Record<string, unknown> = {};
+    const gateway = { request: async (method: string, _params: unknown, opts?: { timeoutMs?: number }) => {
+      waits[method] = opts?.timeoutMs;
+      return method === "config.get" ? { hash: "1", config: {} } : {};
+    } } as unknown as GatewayService;
+    await patchConfig(gateway, { a: 1 });
+    expect(waits).toEqual({ "config.get": undefined, "config.patch": 180_000 });
+  });
+
   it("treats OpenClaw's 'persisted, recovery restart required' as success once the Gateway is back with the change", async () => {
     let hash = "1", generation = 1, waited = 0;
     const recovery = new Error("config.patch persisted and updated the active Gateway, but a recovery restart is required; wait for the Gateway to restart, then run config.get to confirm the active revision");

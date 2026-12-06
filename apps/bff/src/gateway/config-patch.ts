@@ -25,6 +25,11 @@ export async function patchConfig(gateway: GatewayService, patch: ConfigPatch | 
   }
 }
 
+// A busy Gateway answers config.patch late: 114 s (29.11.2026) and over the client's default while a plugin's
+// config reloaded (6.12.2026). The patch was saved both times, and the panel's "timeout" left a half-made agent
+// and a duplicate Telegram bot behind. Three minutes covers what was seen.
+const CONFIG_PATCH_TIMEOUT_MS = 180_000;
+
 async function applyPatch(gateway: GatewayService, patch: ConfigPatch | ConfigPatchResolver, opts: PatchConfigOptions): Promise<ConfigPatch | null> {
   for (let attempt = 0; ; attempt++) {
     const current = await gateway.request<ConfigGetResult>("config.get", {});
@@ -38,7 +43,7 @@ async function applyPatch(gateway: GatewayService, patch: ConfigPatch | ConfigPa
         ...(current.hash ? { baseHash: current.hash } : {}),
         ...(replacePaths?.length ? { replacePaths } : {}),
         ...(opts.note ? { note: opts.note } : {}),
-      });
+      }, { timeoutMs: CONFIG_PATCH_TIMEOUT_MS });
       if (result.sentinel?.payload?.stats?.requiresRestart === true) await gateway.waitForReconnect(generation);
       return resolved;
     } catch (error) {

@@ -21,8 +21,13 @@ it("a saved but unconfirmed deletion counts as done when the agent is gone", asy
 
 it("still fails when the agent is listed, or on any other error", async () => {
   await expect(deleteAgentInGateway(gateway(["main", "team-pm"]), "team-pm")).rejects.toThrow(/not confirmed/);
-  const other = { request: async () => { throw new Error("agent \"x\" not found"); } } as unknown as GatewayService;
-  await expect(deleteAgentInGateway(other, "x")).rejects.toThrow(/not found/);
+  const other = { request: async () => { throw new Error("gateway is busy"); } } as unknown as GatewayService;
+  await expect(deleteAgentInGateway(other, "x")).rejects.toThrow(/busy/);
+});
+
+it("deleting an agent the Gateway no longer has is done, not an error", async () => {
+  const gone = { request: async () => { throw new Error("agent \"x\" not found"); } } as unknown as GatewayService;
+  await expect(deleteAgentInGateway(gone, "x")).resolves.toEqual({});
 });
 
 it("a junior's workspace sits beside the main one, so agents.delete can remove it", () => {
