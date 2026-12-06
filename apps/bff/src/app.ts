@@ -58,6 +58,7 @@ import type { SkillsService } from "./skills/skills-service.js";
 import { registerSystemRoutes } from "./routes/system.js";
 import { registerOpenClawUpdateRoutes } from "./routes/openclaw-update.js";
 import { registerStorageRoutes } from "./routes/storage.js";
+import type { AlertService } from "./alerts/alert-service.js";
 import { registerChromeRoutes } from "./routes/chrome.js";
 import { registerSpaceRoutes } from "./routes/space.js";
 import { registerTeamRoutes } from "./routes/teams.js";
@@ -120,6 +121,7 @@ export type AppDeps = {
   activity?: ActivityService;
   onActivity?: (listener: () => void) => () => void;
   audit: AuditService;
+  alerts?: AlertService;
   webDist: string | undefined;
   /** Fastify trustProxy: client address and HTTPS come from the proxy's headers (Caddy). */
   trustProxy?: string | false;
@@ -148,6 +150,17 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const status = typeof (error as { statusCode?: unknown }).statusCode === "number" ? (error as { statusCode: number }).statusCode : 500;
     if (status >= 500) request.log.error({ err: error }, "unhandled error");
     return send(status, { error: status >= 500 ? "internal_error" : "request_error", message: status >= 500 ? "internal error" : (error as Error).message });
+  });
+
+  // An action the owner started and the panel could not carry out. Reads are left out: a page that polls while the
+  // Gateway restarts would raise an alert on every poll. A plain 500 is logged as an error and reported from there.
+  app.addHook("onSend", async (request, reply, payload) => {
+    if (deps.alerts && reply.statusCode >= 500 && request.method !== "GET" && request.url.startsWith("/api/")) {
+      let body: { error?: string; message?: string } = {};
+      try { body = JSON.parse(String(payload)); } catch { /* not JSON: the status line is enough */ }
+      if (body.error !== "internal_error") deps.alerts.report(`${request.method} ${request.routeOptions?.url ?? request.url.split("?")[0]} → ${reply.statusCode}`, body.message ?? body.error ?? "");
+    }
+    return payload;
   });
 
   registerSecurityHeaders(app);

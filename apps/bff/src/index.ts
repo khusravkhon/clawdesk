@@ -5,6 +5,8 @@ import { buildApp } from "./app.js";
 import { loadConfig } from "./config.js";
 import { openDb } from "./db/client.js";
 import { createLogger } from "./lib/logger.js";
+import { AlertService } from "./alerts/alert-service.js";
+import { PANEL_VERSION } from "./version.js";
 import { createGatewayService } from "./runtime.js";
 import { ApprovalsService } from "./approvals/approvals-service.js";
 import { AssistantService } from "./assistant/assistant-service.js";
@@ -45,7 +47,9 @@ import { officeWorkers } from "./documents/office-worker-pool.js";
 // Host development reads apps/bff/.env (written by init.sh --dev); containers get real env vars.
 if (process.env.NODE_ENV !== "production" && fs.existsSync(".env")) process.loadEnvFile(".env");
 const config = loadConfig();
-const logger = createLogger(config.logLevel);
+// The alerts need the logger, Telegram and the Space, which are built below: the logger reports through this.
+let reportError: (message: string, detail: string) => void = () => {};
+const logger = createLogger(config.logLevel, (message, detail) => reportError(message, detail));
 
 const { db, close: closeDb } = openDb(config.dbPath);
 const gateway = createGatewayService(config, logger, { retryPairing: true });
@@ -133,7 +137,10 @@ const requests = new WorkRequestsService({
   send: async (agentId, message, idempotencyKey) => { await gateway.request("chat.send", { sessionKey: mainSessionKey(agentId), agentId, message, idempotencyKey }); },
 });
 
-const app = await buildApp({ logger, gateway, db, aiSetup, signIn, telegram, freeModels, sources, notionPattern, skills, mcp, approvals, assistant, auth, backups, bridge, space, teams, audit, video, videoDir: config.videoDir, library, budget, notes, reminders, requests, access, workItems, charters, activity, onActivity, sandboxEnabled: config.sandboxEnabled, webDist: config.webDist, trustProxy: config.trustProxy });
+const alerts = new AlertService({ send: (text) => telegram.sendToOwner(text), locale: () => space.get()?.locale ?? "ru", version: PANEL_VERSION, logger: logger.child({ component: "alerts" }) });
+reportError = (message, detail) => alerts.report(message, detail);
+
+const app = await buildApp({ alerts, logger, gateway, db, aiSetup, signIn, telegram, freeModels, sources, notionPattern, skills, mcp, approvals, assistant, auth, backups, bridge, space, teams, audit, video, videoDir: config.videoDir, library, budget, notes, reminders, requests, access, workItems, charters, activity, onActivity, sandboxEnabled: config.sandboxEnabled, webDist: config.webDist, trustProxy: config.trustProxy });
 
 relayChromeExtension(app.server, config.gateway.url);
 gateway.start();
