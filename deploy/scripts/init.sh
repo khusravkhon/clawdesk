@@ -226,7 +226,18 @@ if [[ $DEV == 1 ]]; then
   echo "Gateway is up on ws://127.0.0.1:18789. Next: pnpm --filter @clawdesk/bff rpc-inventory"
 else
   step "Starting panel + gateway"
-  if [[ $pulled == 1 ]]; then "${COMPOSE[@]}" up -d; else "${COMPOSE[@]}" up -d --build; fi
+  start_stack() { if [[ $pulled == 1 ]]; then "${COMPOSE[@]}" up -d; else "${COMPOSE[@]}" up -d --build; fi; }
+  # Building here can load a small server until the Gateway that is still running fails its health check;
+  # compose then refuses to start the panel ("dependency gateway failed to start", seen 6.12.2026). The build
+  # is done by then, so the Gateway gets time to answer again and the stack is started once more.
+  if ! start_stack; then
+    echo "The Gateway did not answer its health check in time. Waiting for it (up to 5 minutes), then starting again."
+    for _ in $(seq 1 60); do
+      [[ "$(docker inspect -f '{{.State.Health.Status}}' "$("${COMPOSE[@]}" ps -q gateway 2>/dev/null)" 2>/dev/null)" == healthy ]] && break
+      sleep 5
+    done
+    start_stack
+  fi
   guard_verify
   port="$(grep '^PANEL_PORT=' .env | cut -d= -f2-)"
   url="http://127.0.0.1:${port:-8080}"
