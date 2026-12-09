@@ -46,11 +46,43 @@ export function runFailure(event: { event?: string; payload?: unknown }): [what:
   return [`agent "${agentId[1]}": a run failed${asked}`, typeof p.errorMessage === "string" ? p.errorMessage : ""];
 }
 
+/**
+ * While the Gateway is down nothing can be sent: Telegram goes through it. So the owner hears about an outage
+ * when it is over, with how long it lasted. Short gaps (a restart after a config change) are not reported.
+ */
+export class OutageWatch {
+  #since: number | null = null;
+  #reason = "";
+
+  /** Call with the Gateway's state now and then; returns an alert when a long outage has just ended. */
+  check(state: string, lastError: string | null, now: number): [what: string, detail: string] | null {
+    if (state !== "connected") {
+      this.#since ??= now;
+      this.#reason = lastError ?? this.#reason;
+      return null;
+    }
+    const since = this.#since;
+    this.#since = null;
+    if (since === null || now - since < OUTAGE_MIN_MS) return null;
+    return [`the Gateway was unreachable for ${Math.round((now - since) / 60_000)} min`, this.#reason];
+  }
+}
+const OUTAGE_MIN_MS = 3 * 60_000;
+
+/** What the panel shows under System: the last alerts, whether sent or held back by the switch. */
+const KEPT = 20;
+
 export class AlertService {
   // shortcut: kept in memory, so a restart forgets what was sent; move to the database if repeats after restarts annoy.
   #sent = new Map<string, { at: number; repeats: number }>();
+  #recent: { at: number; what: string; detail: string }[] = [];
 
-  constructor(private readonly deps: { send: (text: string) => Promise<void>; locale: () => Locale; version: string; logger: Logger; now?: () => number }) {}
+  constructor(private readonly deps: { send: (text: string) => Promise<void>; locale: () => Locale; version: string; logger: Logger; now?: () => number; enabled?: () => boolean }) {}
+
+  /** Newest first. */
+  recent(): { at: number; what: string; detail: string }[] {
+    return this.#recent;
+  }
 
   /** Never throws and never waits: an alert must not break or slow what it reports. */
   report(what: string, detail = ""): void {
@@ -70,6 +102,9 @@ export class AlertService {
       return;
     }
     this.#sent.set(key, { at: now, repeats: 0 });
+    this.#recent = [{ at: now, what: scrub(what), detail: scrub(detail).slice(0, MAX_DETAIL) }, ...this.#recent].slice(0, KEPT);
+    // Switched off: still listed in the panel, not sent.
+    if (this.deps.enabled?.() === false) return;
     const locale = this.deps.locale();
     const text = [
       TITLE[locale],

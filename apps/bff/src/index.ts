@@ -5,7 +5,8 @@ import { buildApp } from "./app.js";
 import { loadConfig } from "./config.js";
 import { openDb } from "./db/client.js";
 import { createLogger } from "./lib/logger.js";
-import { AlertService, runFailure } from "./alerts/alert-service.js";
+import { AlertService, OutageWatch, runFailure } from "./alerts/alert-service.js";
+import { alertsEnabled } from "./routes/alerts.js";
 import { PANEL_VERSION } from "./version.js";
 import { createGatewayService } from "./runtime.js";
 import { ApprovalsService } from "./approvals/approvals-service.js";
@@ -137,8 +138,13 @@ const requests = new WorkRequestsService({
   send: async (agentId, message, idempotencyKey) => { await gateway.request("chat.send", { sessionKey: mainSessionKey(agentId), agentId, message, idempotencyKey }); },
 });
 
-const alerts = new AlertService({ send: (text) => telegram.sendToOwner(text), locale: () => space.get()?.locale ?? "ru", version: PANEL_VERSION, logger: logger.child({ component: "alerts" }) });
+const alerts = new AlertService({ send: (text) => telegram.sendToOwner(text), locale: () => space.get()?.locale ?? "ru", version: PANEL_VERSION, logger: logger.child({ component: "alerts" }), enabled: () => alertsEnabled(db) });
 reportError = (message, detail) => alerts.report(message, detail);
+const outage = new OutageWatch();
+setInterval(() => {
+  const ended = outage.check(gateway.status.state, gateway.status.lastError ?? null, Date.now());
+  if (ended) alerts.report(...ended);
+}, 10_000).unref();
 gateway.onEvent((event) => {
   const failure = runFailure(event as { event?: string; payload?: unknown });
   if (failure) alerts.report(...failure);

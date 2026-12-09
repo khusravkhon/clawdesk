@@ -59,6 +59,7 @@ import { registerSystemRoutes } from "./routes/system.js";
 import { registerOpenClawUpdateRoutes } from "./routes/openclaw-update.js";
 import { registerStorageRoutes } from "./routes/storage.js";
 import type { AlertService } from "./alerts/alert-service.js";
+import { registerAlertRoutes } from "./routes/alerts.js";
 import { registerChromeRoutes } from "./routes/chrome.js";
 import { registerSpaceRoutes } from "./routes/space.js";
 import { registerTeamRoutes } from "./routes/teams.js";
@@ -185,6 +186,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerAssistantRoutes(app, deps);
   registerStorageRoutes(app, deps);
   registerChromeRoutes(app, deps);
+  registerAlertRoutes(app, deps);
   const personalTimeZone = () => deps.space.mode() === "personal" ? deps.space.get()?.timezone : undefined;
   const budget = deps.budget ?? new BudgetService({ gateway: deps.gateway, db: deps.db, logger: deps.logger.child({ component: "budget" }) });
   registerScheduleRoutes(app, { schedules: new ScheduleService({ ...deps, timeZone: personalTimeZone, checkAutomaticWork: async () => {
