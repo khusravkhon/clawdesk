@@ -6,6 +6,7 @@ import type { GatewayStatusDto } from "@clawdesk/shared";
 import type { Logger } from "pino";
 import { publicKeyRawBase64Url, signDevicePayload } from "./device-identity.js";
 import type { DeviceTokenStore } from "./token-store.js";
+import { ReadCache } from "./read-cache.js";
 
 /** Everything the panel does needs these; operator.admin alone would satisfy all, but we ask explicitly. */
 export const PANEL_OPERATOR_SCOPES = [
@@ -49,6 +50,7 @@ export class GatewayService {
   readonly #listeners = new Set<EventListener>();
   readonly #waiters = new Set<{ resolve: () => void; reject: (error: Error) => void }>();
   #client: GatewayClient | null = null;
+  readonly #reads = new ReadCache();
   #hello: HelloOk | null = null;
   /** Incremented on every hello-ok; lets callers wait for a reconnect after a Gateway restart. */
   #generation = 0;
@@ -208,7 +210,8 @@ export class GatewayService {
     if (!this.#client || this.#status.state !== "connected") {
       throw new GatewayUnavailableError(this.#status);
     }
-    return this.#client.request<T>(method, params, opts);
+    const client = this.#client;
+    return this.#reads.request(method, params, () => client.request<T>(method, params, opts));
   }
 
   onEvent(listener: EventListener): () => void {
@@ -217,6 +220,8 @@ export class GatewayService {
   }
 
   #onHello(hello: HelloOk): void {
+    // Another Gateway process may hold another config: nothing read before is kept.
+    this.#reads.clear();
     this.#hello = hello;
     this.#generation++;
     this.#lastFrameAt = Date.now();

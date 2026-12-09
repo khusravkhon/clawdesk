@@ -1,4 +1,5 @@
 import { FolderSyncStatusesDto, type OpenClawUpdateDto, type PullRequestDto, type TeamRepoStatusDto } from "@clawdesk/shared";
+import { ReadCache } from "./read-cache.js";
 
 // Client for the ClawDesk bridge in the Gateway container (deploy/clawdesk-bridge.mjs):
 // OpenClaw CLI steps that have no RPC, such as signing in to an OAuth MCP server.
@@ -45,7 +46,21 @@ export type GoogleBridgeStatus = {
   accounts: { email?: string; services?: string[]; scopes?: string[]; client?: string }[];
 };
 
+// These statuses come from starting the OpenClaw CLI, which takes 6-25 s on a busy server, and each page asked
+// again (measured 10.12.2026). They change only through a POST to the bridge, and any POST empties the cache.
+// Chrome is the exception: the extension connects by itself, so its status is kept just long enough for one
+// page that polls not to start a new CLI on every poll.
+const BRIDGE_READ_TTL_MS: Record<string, number> = {
+  "GET /telegram/audio": 60_000,
+  "GET /mcp/status": 60_000,
+  "GET /google/status": 60_000,
+  "GET /chrome/status": 10_000,
+};
+
 export class BridgeClient {
+  // Every other GET (progress, sync, builds) must stay live: it is neither reused nor empties the cache.
+  readonly #reads = new ReadCache(Date.now, (key) => BRIDGE_READ_TTL_MS[key] ?? (key.startsWith("GET ") ? "neutral" : undefined));
+
   constructor(
     private readonly baseUrl: string,
     private readonly token: string | undefined,
@@ -454,6 +469,10 @@ export class BridgeClient {
 
   async #call<T>(method: "GET" | "POST", path: string, body?: unknown, timeoutMs = 90_000): Promise<T> {
     if (!this.token) throw new BridgeError("bridge_unavailable", "the Gateway token is not configured");
+    return this.#reads.request(`${method} ${path.split("?")[0]}`, [path, body], () => this.#send<T>(method, path, body, timeoutMs));
+  }
+
+  async #send<T>(method: "GET" | "POST", path: string, body: unknown, timeoutMs: number): Promise<T> {
     let res: Response;
     try {
       res = await this.fetchImpl(`${this.baseUrl}${path}`, {
