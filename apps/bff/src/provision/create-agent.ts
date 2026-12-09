@@ -190,7 +190,7 @@ export async function createJuniorAgent(deps: CreateAgentDeps, req: CreateAgentR
                 ...communication,
                 ...plugin,
                 ...(Object.keys(tools).length ? { tools } : {}),
-                agents: { entries: { ...communication?.agents?.entries, [agentId]: { ...entry, tools: personalAgentTools(config.agents?.entries?.[agentId]?.tools, req.canAskMain) } } },
+                agents: { entries: { ...communication?.agents?.entries, [agentId]: { ...entry, tools: personalAgentTools(config.agents?.entries?.[agentId]?.tools, req.canAskMain, config.tools?.alsoAllow) } } },
               };
             }
             const patch: Record<string, unknown> = { agents: { entries: { [agentId]: entry } } };
