@@ -42,6 +42,11 @@ test("fails before saving if the normal auth order cannot be protected", async (
 test("status exposes only whether the dedicated API key exists", async () => {
   assert.deepEqual(await audioStatus(async () => ({ code: 0, out: JSON.stringify({ profiles: [{ id: AUDIO_PROFILE, type: "api_key" }] }) })), { configured: true, providers: { openai: true, groq: false } });
   assert.deepEqual(await audioStatus(async () => ({ code: 0, out: '{"profiles":[]}' })), { configured: false, providers: { openai: false, groq: false } });
+  // One run of the CLI for both providers: each run costs seconds on a busy server.
+  const runs = [];
+  const both = await audioStatus(async (args) => { runs.push(args); return { code: 0, out: JSON.stringify({ profiles: [{ id: AUDIO_PROVIDERS.groq.profile, type: "api_key" }, { id: AUDIO_PROFILE, type: "oauth" }] }) }; });
+  assert.deepEqual(both, { configured: true, providers: { openai: false, groq: true } });
+  assert.deepEqual(runs, [["models", "auth", "list", "--agent", "main", "--json"]]);
 });
 
 test("Groq keys use an isolated compatible profile, never the normal inference order or command arguments", async () => {

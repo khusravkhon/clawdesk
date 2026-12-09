@@ -48,13 +48,10 @@ export type GoogleBridgeStatus = {
 
 // These statuses come from starting the OpenClaw CLI, which takes 6-25 s on a busy server, and each page asked
 // again (measured 10.12.2026). They change only through a POST to the bridge, and any POST empties the cache.
-// Chrome is the exception: the extension connects by itself, so its status is kept just long enough for one
-// page that polls not to start a new CLI on every poll.
 const BRIDGE_READ_TTL_MS: Record<string, number> = {
   "GET /telegram/audio": 60_000,
   "GET /mcp/status": 60_000,
   "GET /google/status": 60_000,
-  "GET /chrome/status": 10_000,
 };
 
 export class BridgeClient {
@@ -165,9 +162,6 @@ export class BridgeClient {
   }
 
   /** The person's Chrome through the OpenClaw extension (deploy/clawdesk-chrome.mjs). */
-  chromeStatus(): Promise<{ enabled: boolean; connected: boolean }> {
-    return this.#call("GET", "/chrome/status", undefined, 25_000);
-  }
   chromePair(gatewayUrl: string): Promise<{ pairingString: string }> {
     return this.#call("POST", "/chrome/pair", { gatewayUrl }, 25_000);
   }

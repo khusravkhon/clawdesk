@@ -39,12 +39,12 @@ export function normalAuthOrder(order, profiles) {
 }
 
 export async function audioStatus(runCli) {
-  const providers = {};
-  for (const [id, selected] of Object.entries(AUDIO_PROVIDERS)) {
-    const result = await runCli(["models", "auth", "list", "--agent", "main", "--provider", id, "--json"]);
-    if (result.code !== 0) throw new Error("could not read speech recognition credentials");
-    providers[id] = (parseCliJson(result.out).profiles ?? []).some((profile) => profile.id === selected.profile && profile.type === "api_key");
-  }
+  // One run for every provider (the list without --provider has them all, checked on 2026.8.35): each run
+  // starts an OpenClaw process, and two of them made this status take 15 s on a busy server.
+  const result = await runCli(["models", "auth", "list", "--agent", "main", "--json"]);
+  if (result.code !== 0) throw new Error("could not read speech recognition credentials");
+  const profiles = parseCliJson(result.out).profiles ?? [];
+  const providers = Object.fromEntries(Object.entries(AUDIO_PROVIDERS).map(([id, selected]) => [id, profiles.some((profile) => profile.id === selected.profile && profile.type === "api_key")]));
   return { configured: providers.openai || providers.groq, providers };
 }
 

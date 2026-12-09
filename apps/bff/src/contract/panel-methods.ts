@@ -4,6 +4,8 @@
 export const PANEL_METHODS = [
   "agents.create", "agents.delete", "agents.files.get", "agents.files.set", "agents.list", "agents.update",
   "approval.history", "audit.list",
+  // The browser plugin's own method: the status of the owner's Chrome (routes/chrome.ts).
+  "browser.request",
   "channels.pairing.approve", "channels.pairing.list", "channels.status",
   "chat.abort", "chat.history", "chat.send",
   "config.get", "config.patch",

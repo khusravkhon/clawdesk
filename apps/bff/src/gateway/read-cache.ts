@@ -24,7 +24,7 @@ const NEUTRAL = new Set([
   "cron.list", "cron.runs", "cron.get", "skills.status", "skills.search", "plugins.list", "plugins.inspect",
   "plugin.approval.list", "exec.approval.list", "exec.approval.waitDecision", "exec.approvals.get", "audit.list",
   "approval.history", "agents.files.get", "channels.pairing.list", "tools.effective", "tools.github.status",
-  "tools.github.authorize.poll", "openclaw.setup.detect",
+  "tools.github.authorize.poll", "openclaw.setup.detect", "browser.request",
 ]);
 
 /**
