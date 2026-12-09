@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Screen 14: backups (nightly, on demand, encrypted download) and the factory reset.
-import type { AlertsDto, BackupDto, BackupsDto, HealthDto } from "@clawdesk/shared";
+import type { AlertsDto, BackgroundWorkDto, BackupDto, BackupsDto, HealthDto } from "@clawdesk/shared";
 import { Download, HardDriveDownload, RotateCcw, TriangleAlert } from "@lucide/vue";
-import { NAlert, NButton, NCard, NInput, NModal, NSkeleton, NSpace, NSwitch, NTag, useMessage } from "naive-ui";
+import { NAlert, NButton, NCard, NInput, NInputNumber, NModal, NSkeleton, NSpace, NSwitch, NTag, useMessage } from "naive-ui";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { api, ApiError } from "../api/client";
@@ -168,8 +168,20 @@ async function setAlerts(enabled: boolean): Promise<void> {
   finally { alertsSaving.value = false; }
 }
 
+// --- Background work: how many junior tasks run at once, with what this server's memory suggests.
+const work = ref<BackgroundWorkDto | null>(null);
+const workSaving = ref(false);
+async function setWorkLimit(limit: number | null): Promise<void> {
+  if (!limit || limit === work.value?.limit) return;
+  workSaving.value = true;
+  try { work.value = await api.system.saveBackgroundWork(limit); }
+  catch (e) { message.error(errText(e)); }
+  finally { workSaving.value = false; }
+}
+
 onMounted(() => {
   void load();
+  api.system.backgroundWork().then((w) => { work.value = w; }, () => {});
   api.system.alerts().then((a) => { alerts.value = a; }, () => {});
   api.health().then((h) => { health.value = h; }, () => {});
 });
@@ -236,6 +248,16 @@ onUnmounted(() => window.clearInterval(poll));
         <p>{{ t("system.modeNow", { mode: t(`mode.${space.mode}.title`) }) }}</p>
         <p class="muted">{{ t("system.modeAbout") }}</p>
         <n-button secondary @click="switchOpen = true">{{ t("system.modeSwitch", { mode: t(`mode.${otherMode}.title`) }) }}</n-button>
+      </n-card>
+
+      <n-card v-if="work" :title="t('system.workTitle')" data-testid="background-work">
+        <n-space align="center">
+          <n-input-number :value="work.limit" :min="1" :max="8" :precision="0" :disabled="workSaving" button-placement="both" style="width: 130px" :aria-label="t('system.workTitle')" @update:value="setWorkLimit" />
+          <span>{{ t("system.workAtOnce") }}</span>
+        </n-space>
+        <p class="muted">{{ t("system.workAbout") }}</p>
+        <p>{{ t("system.workAdvice", { memory: work.memoryGb, limit: work.recommended }) }}</p>
+        <n-alert v-if="work.limit > work.recommended" type="warning" :show-icon="false">{{ t("system.workWarn", { limit: work.recommended }) }}</n-alert>
       </n-card>
 
       <n-card v-if="alerts" :title="t('system.alertsTitle')" data-testid="alerts">
