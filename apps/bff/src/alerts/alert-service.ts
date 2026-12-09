@@ -32,6 +32,20 @@ export function alertKey(what: string, detail: string): string {
   return `${what}|${detail}`.toLowerCase().replace(/"[^"]*"/g, '""').replace(/[0-9a-f]{8}-[0-9a-f-]{3,}/g, "#").replace(/\d+/g, "#").slice(0, 300);
 }
 
+/**
+ * A run of an agent that ended in an error, from the Gateway's own events: the model refused ("the configured
+ * model is unavailable"), a provider failed, a junior's question to the main agent broke. These never pass
+ * through the panel's API, so they were visible only in the Gateway log.
+ */
+export function runFailure(event: { event?: string; payload?: unknown }): [what: string, detail: string] | null {
+  const p = (event.payload ?? {}) as { sessionKey?: unknown; state?: unknown; errorMessage?: unknown };
+  if (event.event !== "chat" || p.state !== "error" || typeof p.sessionKey !== "string") return null;
+  const agentId = /^agent:([a-z0-9][a-z0-9_-]{0,79}):(.*)$/.exec(p.sessionKey);
+  if (!agentId) return null;
+  const asked = agentId[2]!.startsWith("clawdesk-ask-") ? " (a junior agent's question to it)" : "";
+  return [`agent "${agentId[1]}": a run failed${asked}`, typeof p.errorMessage === "string" ? p.errorMessage : ""];
+}
+
 export class AlertService {
   // shortcut: kept in memory, so a restart forgets what was sent; move to the database if repeats after restarts annoy.
   #sent = new Map<string, { at: number; repeats: number }>();

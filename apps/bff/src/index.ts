@@ -5,7 +5,7 @@ import { buildApp } from "./app.js";
 import { loadConfig } from "./config.js";
 import { openDb } from "./db/client.js";
 import { createLogger } from "./lib/logger.js";
-import { AlertService } from "./alerts/alert-service.js";
+import { AlertService, runFailure } from "./alerts/alert-service.js";
 import { PANEL_VERSION } from "./version.js";
 import { createGatewayService } from "./runtime.js";
 import { ApprovalsService } from "./approvals/approvals-service.js";
@@ -139,6 +139,10 @@ const requests = new WorkRequestsService({
 
 const alerts = new AlertService({ send: (text) => telegram.sendToOwner(text), locale: () => space.get()?.locale ?? "ru", version: PANEL_VERSION, logger: logger.child({ component: "alerts" }) });
 reportError = (message, detail) => alerts.report(message, detail);
+gateway.onEvent((event) => {
+  const failure = runFailure(event as { event?: string; payload?: unknown });
+  if (failure) alerts.report(...failure);
+});
 
 const app = await buildApp({ alerts, logger, gateway, db, aiSetup, signIn, telegram, freeModels, sources, notionPattern, skills, mcp, approvals, assistant, auth, backups, bridge, space, teams, audit, video, videoDir: config.videoDir, library, budget, notes, reminders, requests, access, workItems, charters, activity, onActivity, sandboxEnabled: config.sandboxEnabled, webDist: config.webDist, trustProxy: config.trustProxy });
 
