@@ -92,8 +92,12 @@ test("runtime config is rechecked at execution and after wait; mutable ctx canno
 test("timeout resumes the same run without duplicate admission, and blocks parallel rephrasing", async () => {
   const f = fixture({ waitForRun: async () => ({ status: "timeout" }) });
   const tool = f.tool();
-  assert.equal((await tool.execute("call", { question: "question" })).details.status, "pending");
-  assert.equal((await tool.execute("call2", { question: "different question" })).details.status, "busy");
+  const waiting = (await tool.execute("call", { question: "question" })).details;
+  assert.equal(waiting.status, "pending");
+  assert.match(waiting.hint, /exactly the same question/);
+  const refused = (await tool.execute("call2", { question: "different question" })).details;
+  assert.equal(refused.status, "busy");
+  assert.match(refused.hint, /Repeat that exact question/);
   f.runtime.waitForRun = async () => ({ status: "ok" });
   assert.equal((await tool.execute("call3", { question: "question" })).details.answer, "New answer");
   assert.equal(f.calls.run.length, 1);
@@ -115,6 +119,21 @@ test("completed answers expire and reset sessions do not reuse old answers, but 
   time += 999_999;
   await pendingTool.execute("pending-again", { question: "question" });
   assert.equal(pendingFixture.calls.run.length, 1);
+});
+
+test("a pending request nobody came back for stops blocking the agent's other questions", async () => {
+  let time = 1000;
+  const f = fixture({ waitForRun: async () => ({ status: "pending" }) }, { now: () => time });
+  // A scheduled run asks, gets "pending" and ends: nobody repeats this question in this session.
+  await f.tool(f.context("trainer", "agent:trainer:cron:1")).execute("a", { question: "first" });
+  const next = f.tool(f.context("trainer", "agent:trainer:cron:2"));
+  assert.equal((await next.execute("b", { question: "second" })).details.status, "busy");
+  time += 10 * 60_000;
+  assert.equal((await next.execute("c", { question: "second" })).details.status, "pending");
+  assert.equal(f.calls.run.length, 2);
+  // The first one is still there and is never started again.
+  await f.tool(f.context("trainer", "agent:trainer:cron:1")).execute("d", { question: "first" });
+  assert.equal(f.calls.run.length, 2);
 });
 
 test("ambiguous admission timeout retains the request and never blindly resends", async () => {

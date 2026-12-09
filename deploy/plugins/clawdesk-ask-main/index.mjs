@@ -6,12 +6,23 @@ const MAX_RESPONSE = 12_000;
 const MAX_RECORDS = 128;
 const MAX_ACTIVE = 4;
 const RESULT_CACHE_MS = 60_000;
+// A pending request is never started again, so it is kept. But an asker whose turn ended (a scheduled run, a
+// reset chat) never comes back for it, and it then counted as "active" forever: that agent got "busy" for every
+// later question, and four such requests made every agent busy until the Gateway restarted.
+const ABANDONED_MS = 10 * 60_000;
 const parameters = {
   type: "object", additionalProperties: false, required: ["question"],
   properties: { question: { type: "string", minLength: 1, maxLength: 4000 } },
 };
+// What to do next, in the result itself: every agent reads it, also those created before their instructions said so.
+const HINTS = {
+  main_request_pending_do_not_resend: "The main assistant is still answering. Go on with what you can do without the answer. To get it, call this tool again later with exactly the same question; a reworded question is refused as busy.",
+  main_admission_unknown_do_not_resend: "The request may have reached the main assistant. Call this tool again later with exactly the same question; do not reword it.",
+  main_request_already_pending: "Your earlier question to the main assistant is still open. Repeat that exact question to get its answer, or go on without the answer; a new question is accepted once the earlier one is answered.",
+  main_request_limit: "Too many requests are waiting for the main assistant. Go on without the answer and say so in your reply.",
+};
 const result = (status, code, answer) => {
-  const details = { status, ...(code ? { code } : {}), ...(answer ? { answer } : {}) };
+  const details = { status, ...(code ? { code } : {}), ...(HINTS[code] ? { hint: HINTS[code] } : {}), ...(answer ? { answer } : {}) };
   return { content: [{ type: "text", text: JSON.stringify(details) }], details };
 };
 const pending = () => result("pending", "main_request_pending_do_not_resend");
@@ -67,7 +78,7 @@ function assistantText(messages) {
   return null;
 }
 
-export function registerAskMain(api, { runTimeoutMs = 10_000, waitTimeoutMs = 35_000, readTimeoutMs = 5_000, now = Date.now } = {}) {
+export function registerAskMain(api, { runTimeoutMs = 10_000, waitTimeoutMs = 90_000, readTimeoutMs = 5_000, now = Date.now } = {}) {
   const records = new Map();
   const completed = new Map();
   const runtime = api.runtime?.subagent;
@@ -109,9 +120,10 @@ export function registerAskMain(api, { runTimeoutMs = 10_000, waitTimeoutMs = 35
         completed.delete(callKey);
         let record = records.get(key);
         if (!record) {
-          const active = [...records.values()].filter((item) => !item.done);
+          const active = [...records.values()].filter((item) => !item.done && now() - item.seenAt < ABANDONED_MS);
+          if (records.size >= MAX_RECORDS) for (const [old, item] of records) if (!active.includes(item)) { records.delete(old); break; }
           if (active.length >= MAX_ACTIVE || active.some((item) => item.agentId === owner.agentId)) return result("busy", "main_request_already_pending");
-          record = { agentId: owner.agentId, sessionKey: `agent:main:clawdesk-ask-${randomUUID()}`, idempotencyKey: randomUUID(), callers: new Set() };
+          record = { seenAt: now(), agentId: owner.agentId, sessionKey: `agent:main:clawdesk-ask-${randomUUID()}`, idempotencyKey: randomUUID(), callers: new Set() };
           records.set(key, record);
           const selected = record;
           // Retain ambiguous admissions and their idempotency key; never start a replacement run on timeout.
@@ -131,6 +143,7 @@ export function registerAskMain(api, { runTimeoutMs = 10_000, waitTimeoutMs = 35
         }
         if (record.callers.size >= MAX_RECORDS && !record.callers.has(callKey)) return result("busy", "main_request_limit");
         record.callers.add(callKey);
+        record.seenAt = now();
         if (!record.operation) {
           const selected = record;
           selected.operation = (async () => {
