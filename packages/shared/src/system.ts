@@ -86,3 +86,8 @@ export const AlertsDto = z.object({
 });
 export type AlertsDto = z.infer<typeof AlertsDto>;
 export const SaveAlertsRequest = z.object({ enabled: z.boolean() }).strict();
+
+/** How many tasks the main agent's juniors run at once, and what this server's memory suggests. */
+export const BackgroundWorkDto = z.object({ limit: z.number(), recommended: z.number(), memoryGb: z.number() });
+export type BackgroundWorkDto = z.infer<typeof BackgroundWorkDto>;
+export const SaveBackgroundWorkRequest = z.object({ limit: z.number().int().min(1).max(8) }).strict();

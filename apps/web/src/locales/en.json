@@ -1041,6 +1041,11 @@
     "tryText": "Open example.com in my Chrome (profile chrome) and tell me its heading"
   },
   "system": {
+    "workTitle": "Background tasks",
+    "workAtOnce": "tasks at once",
+    "workAbout": "This many tasks the junior agents run at the same time when the main agent hands them work. The rest wait in a queue and start as soon as one finishes. Your chats with agents and the schedules are not affected.",
+    "workAdvice": "The server has {memory} GB of memory. For it we suggest no more than {limit}.",
+    "workWarn": "This is more than we suggest for this server ({limit}). If agents open a browser at the same time, memory may run out: answers start to lag and the Gateway may restart. The model provider may also reject requests when too many come at once.",
     "alertsTitle": "Alerts",
     "alertsOn": "Errors are sent to you in Telegram",
     "alertsOff": "Telegram messages are off",
