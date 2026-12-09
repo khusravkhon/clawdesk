@@ -1,7 +1,7 @@
 import { Writable } from "node:stream";
 import pino from "pino";
 import { describe, expect, it } from "vitest";
-import { AlertService, alertKey, scrub } from "../src/alerts/alert-service.js";
+import { AlertService, alertKey, runFailure, scrub } from "../src/alerts/alert-service.js";
 import { createLogger } from "../src/lib/logger.js";
 
 const quiet = pino({ level: "silent" });
@@ -40,6 +40,15 @@ describe("alerts to the owner", () => {
   it("counts two occurrences with other ids as one error", () => {
     expect(alertKey("POST /api/agents → 502", 'agent "a-1" not found')).toBe(alertKey("POST /api/agents → 502", 'agent "b-22" not found'));
     expect(alertKey("POST /api/agents → 502", "x")).not.toBe(alertKey("POST /api/sources → 502", "x"));
+  });
+
+  it("reports a run that ended in an error, and nothing else the Gateway says", () => {
+    const failed = { event: "chat", payload: { sessionKey: "agent:moy-stilist:telegram:group:-100:topic:867", runId: "r", state: "error", errorMessage: "The configured model is unavailable from the provider" } };
+    expect(runFailure(failed)).toEqual(['agent "moy-stilist": a run failed', "The configured model is unavailable from the provider"]);
+    expect(runFailure({ event: "chat", payload: { sessionKey: "agent:main:clawdesk-ask-1f2e", state: "error" } })).toEqual([`agent "main": a run failed (a junior agent's question to it)`, ""]);
+    for (const quiet of [{ event: "chat", payload: { ...failed.payload, state: "final" } }, { event: "agent", payload: failed.payload }, { event: "chat", payload: { state: "error" } }, { event: "tick" }]) {
+      expect(runFailure(quiet)).toBeNull();
+    }
   });
 
   it("the logger reports errors, and only errors", () => {

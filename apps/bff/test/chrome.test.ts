@@ -1,19 +1,25 @@
 import Fastify from "fastify";
 import { describe, expect, it } from "vitest";
 import { BridgeError, type BridgeClient } from "../src/gateway/bridge-client.js";
+import type { GatewayService } from "../src/gateway/gateway-service.js";
 import { registerChromeRoutes } from "../src/routes/chrome.js";
 
-function appWith(bridge: Partial<BridgeClient>) {
+function appWith(bridge: Partial<BridgeClient>, request: GatewayService["request"] = (async () => ({})) as GatewayService["request"]) {
   const app = Fastify();
-  registerChromeRoutes(app, { bridge: bridge as BridgeClient });
+  registerChromeRoutes(app, { bridge: bridge as BridgeClient, gateway: { request } as GatewayService });
   return app;
 }
 
 describe("the person's Chrome for agents", () => {
-  it("reports the connection, and an install without the bridge as unavailable", async () => {
-    const on = appWith({ chromeStatus: async () => ({ enabled: true, connected: true }) });
+  it("asks the Gateway itself for the connection, and reports any failure as unavailable", async () => {
+    const asked: unknown[] = [];
+    const on = appWith({}, (async (method: string, params: unknown) => { asked.push([method, params]); return { enabled: true, running: true }; }) as GatewayService["request"]);
     expect((await on.inject("/api/chrome")).json()).toEqual({ available: true, connected: true });
-    const down = appWith({ chromeStatus: async () => { throw new BridgeError("bridge_unavailable", "down"); } });
+    expect(asked).toEqual([["browser.request", { method: "GET", path: "/", query: { profile: "chrome" } }]]);
+
+    const waiting = appWith({}, (async () => ({ enabled: true, running: false })) as GatewayService["request"]);
+    expect((await waiting.inject("/api/chrome")).json()).toEqual({ available: true, connected: false });
+    const down = appWith({}, (async () => { throw new Error("gateway is not connected"); }) as GatewayService["request"]);
     expect((await down.inject("/api/chrome")).json()).toEqual({ available: false, connected: false });
   });
 

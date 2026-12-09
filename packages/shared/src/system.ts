@@ -78,3 +78,11 @@ export const StartOpenClawUpdateRequest = z.object({
   confirm: z.literal(true),
 }).strict();
 export type StartOpenClawUpdateRequest = z.infer<typeof StartOpenClawUpdateRequest>;
+
+/** Alerts to the owner in Telegram: the switch and what was raised last (newest first). */
+export const AlertsDto = z.object({
+  enabled: z.boolean(),
+  recent: z.array(z.object({ at: z.number(), what: z.string(), detail: z.string() })),
+});
+export type AlertsDto = z.infer<typeof AlertsDto>;
+export const SaveAlertsRequest = z.object({ enabled: z.boolean() }).strict();

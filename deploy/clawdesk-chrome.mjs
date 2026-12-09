@@ -15,12 +15,6 @@ function json(result) {
   }
 }
 
-/** connected: the extension is paired and its relay is up right now. */
-export async function chromeStatus(runCli) {
-  const status = json(await runCli(["browser", "--browser-profile", "chrome", "status", "--json"], { timeoutMs: 20_000 }));
-  return { enabled: status.enabled === true, connected: status.running === true };
-}
-
 /** The pairing string is a password to the person's browser: it is returned once and never logged. */
 export async function chromePair(runCli, gatewayUrl) {
   if (typeof gatewayUrl !== "string" || !GATEWAY_URL.test(gatewayUrl)) throw new ChromeError("invalid_address");

@@ -41,6 +41,12 @@ it("a junior on the main agent's Claude plan can run Sonnet, with its own chain"
   try {
     const deps = { gateway, db, logger: pino({ level: "silent" }), sandboxEnabled: false };
     const res = await createJuniorAgent(deps, CreateAgentRequest.parse({ ...base, model: "claude-cli/claude-sonnet-5" }));
+    // One write to the Gateway config for the whole agent: its entry, who may talk to whom, and the ask-main plugin.
+    expect(patches).toHaveLength(1);
+    const written = JSON.parse(patches[0]!);
+    expect(written.plugins.entries["clawdesk-ask-main"].config.allowedAgentIds).toEqual([res.agentId]);
+    expect(written.tools.agentToAgent.allow).toEqual(["main", res.agentId]);
+    expect(written.tools.sandbox.tools.alsoAllow).toContain("clawdesk-ask-main");
     const entry = patches.map((raw) => JSON.parse(raw).agents?.entries?.[res.agentId]).find((e) => e?.model);
     expect(entry.model).toEqual({ primary: "claude-cli/claude-sonnet-5", fallbacks: ["claude-cli/claude-opus-5", "google/gemini-flash-latest"] });
     // Its own models: the main agent's changes are not copied over it.

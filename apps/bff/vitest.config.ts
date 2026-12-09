@@ -9,5 +9,7 @@ export default defineConfig({
       "@clawdesk/templates": fileURLToPath(new URL("../../packages/templates/src/index.ts", import.meta.url)),
     },
   },
-  test: { include: ["test/**/*.test.ts"] },
+  // The default 5 s is too short for the tests that parse real PDF and Office files or open several databases
+  // when the machine is busy (a Docker build next to them): they timed out there and passed alone, every time.
+  test: { include: ["test/**/*.test.ts"], testTimeout: 30_000 },
 });

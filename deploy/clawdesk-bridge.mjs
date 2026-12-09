@@ -68,7 +68,7 @@ import { ClaudeLogin, ClaudeLoginError } from "./clawdesk-claude.mjs";
 import { removeWorkspaceSkill, SkillRemoveError } from "./clawdesk-skills.mjs";
 import { cancelVideo, downloadVideo, framesOfVideo, studyVideo, videoProgress, VideoError } from "./clawdesk-video.mjs";
 import { LocalMemory, MemoryError } from "./clawdesk-memory.mjs";
-import { ChromeError, chromePair, chromeStatus } from "./clawdesk-chrome.mjs";
+import { ChromeError, chromePair } from "./clawdesk-chrome.mjs";
 import { StorageManager, StorageError } from "./clawdesk-storage.mjs";
 import { ProjectFolders, ProjectFolderError } from "./clawdesk-project-folders.mjs";
 import { ProjectBuilder } from "./clawdesk-project-builder.mjs";
@@ -133,8 +133,17 @@ function runCli(args, { timeoutMs = 60_000, until, input, env } = {}) {
 
 const tail = (text) => text.trim().split("\n").slice(-3).join("\n").slice(0, 600);
 
+// One run lists every server, and the panel asks about each of them in turn: without this each question
+// started its own OpenClaw process (6-25 s on a busy server). A sign-in or sign-out forgets the answer.
+let mcpStatusRun = null;
+const mcpStatusAll = () => {
+  if (!mcpStatusRun || Date.now() - mcpStatusRun.at > 30_000) mcpStatusRun = { at: Date.now(), result: runCli(["mcp", "status", "--json", "-v"], { timeoutMs: 60_000 }) };
+  return mcpStatusRun.result;
+};
+
 async function mcpStatus(server) {
-  const res = await runCli(["mcp", "status", "--json", "-v"], { timeoutMs: 60_000 });
+  const res = await mcpStatusAll();
+  if (res.code !== 0) mcpStatusRun = null;
   if (res.code !== 0) return { status: 502, body: { error: "cli_failed", message: tail(res.err || res.out) } };
   const parsed = JSON.parse(res.out.slice(res.out.indexOf("{")));
   const entry = (parsed.servers || []).find((s) => s.name === server);
@@ -568,9 +577,9 @@ async function handle(req) {
     }
   }
 
-  if (url.pathname === "/chrome/status" && req.method === "GET" || url.pathname === "/chrome/pair" && req.method === "POST") {
+  if (url.pathname === "/chrome/pair" && req.method === "POST") {
     try {
-      return { status: 200, body: req.method === "GET" ? await chromeStatus(runCli) : await chromePair(runCli, (await readJson(req)).gatewayUrl) };
+      return { status: 200, body: await chromePair(runCli, (await readJson(req)).gatewayUrl) };
     } catch (error) {
       const code = error instanceof ChromeError ? error.message : "chrome_unavailable";
       return { status: code === "invalid_address" ? 400 : 503, body: { error: code, message: code } };
@@ -807,6 +816,7 @@ async function handle(req) {
   }
   const server = typeof body.server === "string" ? body.server : "";
   if (!SERVER_NAME.test(server)) return { status: 400, body: { error: "invalid_server" } };
+  mcpStatusRun = null;
   switch (url.pathname) {
     case "/mcp/login/start":
       return loginStart(server);

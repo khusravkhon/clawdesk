@@ -48,7 +48,8 @@ async function copy(): Promise<void> {
 onMounted(() => {
   void load();
   // The person pastes the string in another tab: the page notices the connection by itself.
-  timer = setInterval(() => { if (!document.hidden) void load(); }, 5000);
+  // Each check starts the OpenClaw CLI on the server, which is slow there: not more often than this.
+  timer = setInterval(() => { if (!document.hidden) void load(); }, 15_000);
 });
 onBeforeUnmount(() => clearInterval(timer));
 </script>

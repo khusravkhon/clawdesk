@@ -5,7 +5,8 @@ import { buildApp } from "./app.js";
 import { loadConfig } from "./config.js";
 import { openDb } from "./db/client.js";
 import { createLogger } from "./lib/logger.js";
-import { AlertService } from "./alerts/alert-service.js";
+import { AlertService, OutageWatch, runFailure } from "./alerts/alert-service.js";
+import { alertsEnabled } from "./routes/alerts.js";
 import { PANEL_VERSION } from "./version.js";
 import { createGatewayService } from "./runtime.js";
 import { ApprovalsService } from "./approvals/approvals-service.js";
@@ -39,6 +40,7 @@ import { WorkItemsService } from "./company/work-items-service.js";
 import { AgentCharterService } from "./company/agent-charter-service.js";
 import { ActivityService, RunTracker } from "./company/activity-service.js";
 import { getConfig } from "./gateway/config-patch.js";
+import { readCatalog } from "./ai-setup/model-chain.js";
 import { relayChromeExtension } from "./gateway/extension-relay.js";
 import { syncRequestTools } from "./company/work-requests-config.js";
 import { mainSessionKey } from "./chat/chat-service.js";
@@ -137,8 +139,17 @@ const requests = new WorkRequestsService({
   send: async (agentId, message, idempotencyKey) => { await gateway.request("chat.send", { sessionKey: mainSessionKey(agentId), agentId, message, idempotencyKey }); },
 });
 
-const alerts = new AlertService({ send: (text) => telegram.sendToOwner(text), locale: () => space.get()?.locale ?? "ru", version: PANEL_VERSION, logger: logger.child({ component: "alerts" }) });
+const alerts = new AlertService({ send: (text) => telegram.sendToOwner(text), locale: () => space.get()?.locale ?? "ru", version: PANEL_VERSION, logger: logger.child({ component: "alerts" }), enabled: () => alertsEnabled(db) });
 reportError = (message, detail) => alerts.report(message, detail);
+const outage = new OutageWatch();
+setInterval(() => {
+  const ended = outage.check(gateway.status.state, gateway.status.lastError ?? null, Date.now());
+  if (ended) alerts.report(...ended);
+}, 10_000).unref();
+gateway.onEvent((event) => {
+  const failure = runFailure(event as { event?: string; payload?: unknown });
+  if (failure) alerts.report(...failure);
+});
 
 const app = await buildApp({ alerts, logger, gateway, db, aiSetup, signIn, telegram, freeModels, sources, notionPattern, skills, mcp, approvals, assistant, auth, backups, bridge, space, teams, audit, video, videoDir: config.videoDir, library, budget, notes, reminders, requests, access, workItems, charters, activity, onActivity, sandboxEnabled: config.sandboxEnabled, webDist: config.webDist, trustProxy: config.trustProxy });
 
@@ -194,6 +205,8 @@ async function repairStartup(): Promise<void> {
     ["Telegram files and voice messages", () => telegram.ensureMedia()],
     // Last: the limit may pause scheduled jobs, and that should happen after they are in place.
     ["spending limits", () => budget.enforce(Intl.DateTimeFormat().resolvedOptions().timeZone)],
+    // The slowest read (13-26 s on a busy Gateway) is made here, so the first person to open an agent does not wait for it.
+    ["model list", () => readCatalog(gateway)],
   ];
   for (const [name, repair] of repairs) {
     if (shuttingDown) return;

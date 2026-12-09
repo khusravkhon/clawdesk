@@ -181,7 +181,17 @@ export async function createJuniorAgent(deps: CreateAgentDeps, req: CreateAgentR
             const config = snapshot as CommunicationConfig;
             if (!deps.team) {
               const communication = agentCommunicationPatch(config, personal, existingAgentIds);
-              return { ...communication, agents: { entries: { ...communication?.agents?.entries, [agentId]: { ...entry, tools: personalAgentTools(config.agents?.entries?.[agentId]?.tools, req.canAskMain) } } } };
+              // The ask-main plugin's part in the same write: it reads only the plugins and the sandbox gate, which
+              // the lines above do not touch. As a step of its own it cost a second config.patch, and one such
+              // write takes 30-110 s on a busy Gateway; its timeout left agents half-made (seen 6.12.2026).
+              const plugin = mainPluginPatch(config, personal, existingAgentIds);
+              const tools = { ...communication?.tools, ...plugin?.tools };
+              return {
+                ...communication,
+                ...plugin,
+                ...(Object.keys(tools).length ? { tools } : {}),
+                agents: { entries: { ...communication?.agents?.entries, [agentId]: { ...entry, tools: personalAgentTools(config.agents?.entries?.[agentId]?.tools, req.canAskMain) } } },
+              };
             }
             const patch: Record<string, unknown> = { agents: { entries: { [agentId]: entry } } };
             if (req.canAskMain) {
@@ -193,13 +203,6 @@ export async function createJuniorAgent(deps: CreateAgentDeps, req: CreateAgentR
           }, { replacePaths: communicationReplacePaths, note: `clawdesk: create agent ${agentId}` });
         },
       },
-      ...(!deps.team ? [{
-        name: "communication.plugin",
-        run: async () => {
-          const personal = [...personalAgents(db), { id: agentId, canAskMain: req.canAskMain }];
-          await patchConfig(gateway, (config) => mainPluginPatch(config as CommunicationConfig, personal, existingAgentIds), { replacePaths: communicationReplacePaths, note: "clawdesk: configure restricted ask-main tool (availability unverified)" });
-        },
-      }] : []),
       ...req.schedules.map((schedule, i) => {
         let jobId: string;
         return {

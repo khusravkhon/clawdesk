@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Screen 14: backups (nightly, on demand, encrypted download) and the factory reset.
-import type { BackupDto, BackupsDto, HealthDto } from "@clawdesk/shared";
+import type { AlertsDto, BackupDto, BackupsDto, HealthDto } from "@clawdesk/shared";
 import { Download, HardDriveDownload, RotateCcw, TriangleAlert } from "@lucide/vue";
-import { NAlert, NButton, NCard, NInput, NModal, NSkeleton, NSpace, NTag, useMessage } from "naive-ui";
+import { NAlert, NButton, NCard, NInput, NModal, NSkeleton, NSpace, NSwitch, NTag, useMessage } from "naive-ui";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { api, ApiError } from "../api/client";
@@ -158,8 +158,19 @@ function waitForRestart(code: string): void {
 
 const kindLabel = (kind: BackupDto["kind"]) => t(`system.kind.${kind}`);
 
+// --- Alerts to the owner in Telegram: the switch and what was raised last.
+const alerts = ref<AlertsDto | null>(null);
+const alertsSaving = ref(false);
+async function setAlerts(enabled: boolean): Promise<void> {
+  alertsSaving.value = true;
+  try { alerts.value = await api.system.saveAlerts(enabled); }
+  catch (e) { message.error(errText(e)); }
+  finally { alertsSaving.value = false; }
+}
+
 onMounted(() => {
   void load();
+  api.system.alerts().then((a) => { alerts.value = a; }, () => {});
   api.health().then((h) => { health.value = h; }, () => {});
 });
 onUnmounted(() => window.clearInterval(poll));
@@ -225,6 +236,22 @@ onUnmounted(() => window.clearInterval(poll));
         <p>{{ t("system.modeNow", { mode: t(`mode.${space.mode}.title`) }) }}</p>
         <p class="muted">{{ t("system.modeAbout") }}</p>
         <n-button secondary @click="switchOpen = true">{{ t("system.modeSwitch", { mode: t(`mode.${otherMode}.title`) }) }}</n-button>
+      </n-card>
+
+      <n-card v-if="alerts" :title="t('system.alertsTitle')" data-testid="alerts">
+        <n-space align="center">
+          <n-switch :value="alerts.enabled" :loading="alertsSaving" :aria-label="t('system.alertsTitle')" @update:value="setAlerts" />
+          <span>{{ t(alerts.enabled ? "system.alertsOn" : "system.alertsOff") }}</span>
+        </n-space>
+        <p class="muted">{{ t("system.alertsAbout") }}</p>
+        <p v-if="!alerts.recent.length" class="muted">{{ t("system.alertsNone") }}</p>
+        <ul v-else class="alerts">
+          <li v-for="a in alerts.recent" :key="a.at + a.what">
+            <span class="when">{{ formatDateTime(new Date(a.at).toISOString(), locale) }}</span>
+            <strong>{{ a.what }}</strong>
+            <span v-if="a.detail" class="muted">{{ a.detail }}</span>
+          </li>
+        </ul>
       </n-card>
 
       <audit-log />
@@ -308,6 +335,9 @@ onUnmounted(() => window.clearInterval(poll));
 .gap {
   margin-bottom: 12px;
 }
+.alerts { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
+.alerts li { display: grid; gap: 2px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 13.5px; overflow-wrap: anywhere; }
+.alerts .when { font-size: 12px; color: var(--muted); }
 .list {
   list-style: none;
   margin: 0;

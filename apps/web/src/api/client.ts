@@ -284,6 +284,8 @@ export const api = {
     switchMode: (mode: SpaceDto["mode"]) => post<SpaceDto>("/api/space/mode", { mode }),
   },
   system: {
+    alerts: () => request<import("@clawdesk/shared").AlertsDto>("/api/system/alerts"),
+    saveAlerts: (enabled: boolean) => post<import("@clawdesk/shared").AlertsDto>("/api/system/alerts", { enabled }),
     restartGateway: () => post<{ restarted: true }>("/api/system/gateway/restart", { confirm: true }),
     storage: () => request<import("@clawdesk/shared").StorageStatusDto>("/api/system/storage"),
     storageQuota: (videoQuotaBytes: number | null) => post<import("@clawdesk/shared").StorageStatusDto>("/api/system/storage/quota", { videoQuotaBytes }),

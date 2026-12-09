@@ -1041,6 +1041,11 @@
     "tryText": "Open example.com in my Chrome (profile chrome) and tell me its heading"
   },
   "system": {
+    "alertsTitle": "Alerts",
+    "alertsOn": "Errors are sent to you in Telegram",
+    "alertsOff": "Telegram messages are off",
+    "alertsAbout": "The panel writes to you through your bot when an action of yours failed, an agent's run ended in an error or the Gateway was unreachable. The same error comes at most once in 30 minutes. The list below is kept even when messages are off; it is emptied when the panel restarts.",
+    "alertsNone": "No errors since the panel started.",
     "modeTitle": "Panel mode",
     "modeNow": "Now: {mode}.",
     "modeAbout": "You can switch back and forth. Nothing is deleted: the other mode's data stays in the database and comes back when you switch again.",
