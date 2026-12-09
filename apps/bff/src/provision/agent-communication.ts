@@ -123,6 +123,29 @@ export async function repairAgentCommunication(deps: { gateway: GatewayService; 
   await patchConfig(deps.gateway, (config) => mainPluginPatch(config as CommunicationConfig, personal, existing), { replacePaths: communicationReplacePaths, note: "clawdesk: configure restricted ask-main tool (availability unverified)" });
 }
 
+type BackgroundConfig = { agents?: { defaults?: { subagents?: { maxConcurrent?: number; runTimeoutSeconds?: number } }; entries?: Record<string, { subagents?: { allowAgents?: string[] } }> } };
+
+/**
+ * The main agent hands work to the juniors in the background (its instructions say how) instead of waiting for
+ * each answer. For that it may start a run under any junior. OpenClaw's defaults then allow 8 such runs at once
+ * with no time limit, which is more than a small server carries: two at a time, fifteen minutes each.
+ * Only what is not set: the owner's own values stay.
+ */
+export function backgroundWorkPatch(config: BackgroundConfig): Record<string, unknown> | null {
+  const defaults = config.agents?.defaults?.subagents ?? {};
+  const limits = {
+    ...(defaults.maxConcurrent === undefined ? { maxConcurrent: 2 } : {}),
+    ...(defaults.runTimeoutSeconds === undefined ? { runTimeoutSeconds: 900 } : {}),
+  };
+  const allow = config.agents?.entries?.main?.subagents?.allowAgents === undefined;
+  if (!Object.keys(limits).length && !allow) return null;
+  return { agents: { ...(Object.keys(limits).length ? { defaults: { subagents: limits } } : {}), ...(allow ? { entries: { main: { subagents: { allowAgents: ["*"] } } } } : {}) } };
+}
+
+export async function repairBackgroundWork(deps: { gateway: GatewayService }): Promise<void> {
+  await patchConfig(deps.gateway, (config) => backgroundWorkPatch(config as BackgroundConfig), { note: "clawdesk: background work limits" });
+}
+
 export async function repairScheduleGuard(deps: { gateway: GatewayService }): Promise<void> {
   await patchConfig(deps.gateway, (config) => scheduleGuardPatch(config as CommunicationConfig), { replacePaths: communicationReplacePaths, note: "clawdesk: scheduled runs answer once" });
 }

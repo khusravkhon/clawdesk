@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { openDb } from "../src/db/client.js";
 import { agents } from "../src/db/schema.js";
 import type { GatewayService } from "../src/gateway/gateway-service.js";
-import { agentCommunicationPatch, mainPluginPatch, personalAgentTools, repairAgentCommunication, scheduleGuardPatch, ASK_MAIN_PLUGIN, ASK_MAIN_TOOL, CROSS_SESSION_TOOLS, SCHEDULE_GUARD_PATH, SCHEDULE_GUARD_PLUGIN, type CommunicationConfig } from "../src/provision/agent-communication.js";
+import { backgroundWorkPatch, agentCommunicationPatch, mainPluginPatch, personalAgentTools, repairAgentCommunication, scheduleGuardPatch, ASK_MAIN_PLUGIN, ASK_MAIN_TOOL, CROSS_SESSION_TOOLS, SCHEDULE_GUARD_PATH, SCHEDULE_GUARD_PLUGIN, type CommunicationConfig } from "../src/provision/agent-communication.js";
 
 function merge(target: Record<string, unknown>, patch: Record<string, unknown>): void {
   for (const [key, value] of Object.entries(patch)) {
@@ -95,5 +95,17 @@ describe("permitted agent communication", () => {
       close();
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("background work", () => {
+  it("lets the main agent start runs under the juniors, two at a time, fifteen minutes each", () => {
+    expect(backgroundWorkPatch({})).toEqual({ agents: { defaults: { subagents: { maxConcurrent: 2, runTimeoutSeconds: 900 } }, entries: { main: { subagents: { allowAgents: ["*"] } } } } });
+  });
+
+  it("keeps what the owner set and patches nothing when all is set", () => {
+    const owner = { agents: { defaults: { subagents: { maxConcurrent: 6 } }, entries: { main: { subagents: { allowAgents: ["trainer"] } } } } };
+    expect(backgroundWorkPatch(owner)).toEqual({ agents: { defaults: { subagents: { runTimeoutSeconds: 900 } } } });
+    expect(backgroundWorkPatch({ agents: { defaults: { subagents: { maxConcurrent: 6, runTimeoutSeconds: 0 } }, entries: { main: { subagents: { allowAgents: [] } } } } })).toBeNull();
   });
 });
