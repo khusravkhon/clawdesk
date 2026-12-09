@@ -3,7 +3,7 @@
 export const PERSONAL_SETTINGS_GROUPS: { key: string; links: [path: string, labelKey: string][] }[] = [
   { key: "assistant", links: [["/agents", "nav.agents"], ["/schedules", "nav.schedules"], ["/free-models", "nav.freeModels"]] },
   { key: "connections", links: [["/sources", "nav.sources"], ["/chrome", "nav.chrome"], ["/skills", "nav.extensions"], ["/telegram", "personalSettings.telegram"]] },
-  { key: "system", links: [["/usage", "nav.usage"], ["/status", "nav.status"], ["/system", "system.backups"]] },
+  { key: "system", links: [["/usage", "nav.usage"], ["/status", "nav.status"], ["/system", "nav.system"]] },
 ];
 
 export const PERSONAL_SETTINGS_PATHS = new Set(PERSONAL_SETTINGS_GROUPS.flatMap((group) => group.links.map(([path]) => path)));
