@@ -55,7 +55,7 @@ esac
 
 mem_mb=$(( $(awk '/MemTotal/ {print $2}' /proc/meminfo) / 1024 ))
 echo "memory: ${mem_mb} MB"
-(( mem_mb >= 1800 )) || warn "Less than 2 GB of memory: agents may run out of it. 4 GB is recommended."
+(( mem_mb >= 3500 )) || warn "Less than 4 GB of memory: agents may run out of it. 8 GB is recommended."
 # Building the panel image needs headroom; a swap file keeps small servers from killing the build.
 if (( mem_mb < 3500 )) && ! swapon --show | grep -q .; then
   echo "adding a 2 GB swap file (/swapfile)"

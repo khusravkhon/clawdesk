@@ -36,6 +36,13 @@ describe("permitted agent communication", () => {
     expect(agentCommunicationPatch({ agents: { entries: { main: {} } } }, [{ id: "gone", canAskMain: true }], new Set(["main"]))).toBeNull();
   });
 
+  it("keeps the global alsoAllow for a junior, whose own list would otherwise replace it", () => {
+    const config = { tools: { alsoAllow: ["message"] }, agents: { entries: { trainer: { tools: { alsoAllow: [ASK_MAIN_TOOL], deny: CROSS_SESSION_TOOLS } }, finance: {} } } };
+    const patch = agentCommunicationPatch(config, [{ id: "trainer", canAskMain: true }, { id: "finance", canAskMain: false }], new Set(["main", "trainer", "finance"]))!;
+    expect(patch.agents?.entries.trainer?.tools.alsoAllow).toEqual(["message", ASK_MAIN_TOOL]);
+    expect(patch.agents?.entries.finance?.tools.alsoAllow).toEqual(["message"]);
+  });
+
   it("preserves explicit owner deny and allow lists", () => {
     const tools = personalAgentTools({ deny: ["exec", ASK_MAIN_TOOL], allow: ["read"] }, true);
     expect(tools.deny).toContain("exec");

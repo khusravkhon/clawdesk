@@ -5,7 +5,7 @@ import { patchConfig } from "../gateway/config-patch.js";
 import type { GatewayService } from "../gateway/gateway-service.js";
 
 export type CommunicationConfig = {
-  tools?: { agentToAgent?: { enabled?: boolean; allow?: string[] }; sessions?: { visibility?: string }; sandbox?: { tools?: AgentTools } };
+  tools?: { alsoAllow?: string[]; agentToAgent?: { enabled?: boolean; allow?: string[] }; sessions?: { visibility?: string }; sandbox?: { tools?: AgentTools } };
   agents?: {
     defaults?: { sandbox?: { sessionToolsVisibility?: string } };
     entries?: Record<string, { tools?: AgentTools }>;
@@ -23,9 +23,13 @@ export const CROSS_SESSION_TOOLS = [
   "conversations_list", "conversations_send", "conversations_turn",
 ];
 
-export function personalAgentTools(before: AgentTools | undefined, permitted: boolean): AgentTools {
+/**
+ * An agent's own alsoAllow replaces the global one in OpenClaw instead of adding to it, so the global list
+ * (`inherited`, where Telegram's `message` lives) is copied in: without it juniors lose those tools.
+ */
+export function personalAgentTools(before: AgentTools | undefined, permitted: boolean, inherited: string[] = []): AgentTools {
   const deny = [...new Set([...(before?.deny ?? []), ...CROSS_SESSION_TOOLS, ...(!permitted ? [ASK_MAIN_TOOL] : [])])];
-  const alsoAllow = [...new Set([...(before?.alsoAllow ?? []).filter((tool) => tool !== ASK_MAIN_TOOL), ...(permitted ? [ASK_MAIN_TOOL] : [])])];
+  const alsoAllow = [...new Set([...inherited, ...(before?.alsoAllow ?? []).filter((tool) => tool !== ASK_MAIN_TOOL), ...(permitted ? [ASK_MAIN_TOOL] : [])])];
   if (before?.allow) return { deny, allow: [...new Set([...before.allow.filter((tool) => tool !== ASK_MAIN_TOOL), ...(permitted ? [ASK_MAIN_TOOL] : [])])], ...(before.alsoAllow ? { alsoAllow: before.alsoAllow.filter((tool) => tool !== ASK_MAIN_TOOL) } : {}) };
   return { deny, alsoAllow };
 }
@@ -36,7 +40,7 @@ export function agentCommunicationPatch(config: CommunicationConfig, personal: {
     // Existence comes from agents.list: a just-created agent may not have a config entry yet.
     if (!existing.has(id)) continue;
     const current = config.agents?.entries?.[id];
-    const tools = personalAgentTools(current?.tools, canAskMain);
+    const tools = personalAgentTools(current?.tools, canAskMain, config.tools?.alsoAllow);
     if (Object.entries(tools).some(([key, value]) => JSON.stringify(current?.tools?.[key as keyof AgentTools] ?? []) !== JSON.stringify(value))) entries[id] = { tools };
   }
   const managed = new Set(personal.map(({ id }) => id));
