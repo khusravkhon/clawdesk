@@ -20,16 +20,16 @@ describe("reads from the Gateway", () => {
     let asked = 0;
     const cache = new ReadCache(() => 0);
     const ask = async () => ++asked;
-    await cache.request("models.list", { view: "all" }, ask);
+    await cache.request("agents.list", {}, ask);
     await cache.request("config.patch", { raw: "{}" }, async () => "saved");
-    expect(await cache.request("models.list", { view: "all" }, ask)).toBe(2);
+    expect(await cache.request("agents.list", {}, ask)).toBe(2);
     // A read made while a slow change is on its way is forgotten when the change ends.
     let saved = () => {};
     const change = cache.request("config.patch", {}, () => new Promise<void>((resolve) => { saved = resolve; }));
-    expect(await cache.request("models.list", { view: "all" }, ask)).toBe(3);
+    expect(await cache.request("agents.list", {}, ask)).toBe(3);
     saved();
     await change;
-    expect(await cache.request("models.list", { view: "all" }, ask)).toBe(4);
+    expect(await cache.request("agents.list", {}, ask)).toBe(4);
     // A change is never reused itself.
     let patches = 0;
     await cache.request("config.patch", {}, async () => ++patches);
@@ -48,6 +48,30 @@ describe("reads from the Gateway", () => {
     await cache.request("cron.list", {}, async () => []);
     expect(sends).toBe(2);
     expect(await cache.request("models.list", {}, ask)).toBe(1);
+  });
+
+  it("keeps the model list through unrelated saves and shows the old one while a new one loads", async () => {
+    let now = 0, asked = 0;
+    const cache = new ReadCache(() => now);
+    const ask = async () => ++asked;
+    const list = () => cache.request("models.list", { view: "all" }, ask);
+    expect(await list()).toBe(1);
+    // Saving an agent or a topic is not a reason to wait 20 seconds for the models again.
+    await cache.request("config.patch", { raw: '{"agents":{"entries":{"x":{"model":{"primary":"a/b"}}}}}' }, async () => ({}));
+    await cache.request("agents.update", { agentId: "x" }, async () => ({}));
+    expect(await list()).toBe(1);
+    // Connecting an AI is.
+    await cache.request("openclaw.setup.activate", {}, async () => ({}));
+    expect(await list()).toBe(2);
+    await cache.request("config.patch", { raw: '{"models":{"providers":{"x":{}}}}' }, async () => ({}));
+    expect(await list()).toBe(3);
+    // Expired: the old list comes back at once, the new one is there for the next visit.
+    now = 300_001;
+    expect(await list()).toBe(3);
+    expect(asked).toBe(4);
+    await Promise.resolve();
+    expect(await list()).toBe(4);
+    expect(asked).toBe(4);
   });
 
   it("gives every caller its own copy and does not keep a failure", async () => {

@@ -27,6 +27,17 @@ const NEUTRAL = new Set([
   "tools.github.authorize.poll", "openclaw.setup.detect",
 ]);
 
+/**
+ * The model list is the slowest read (13-26 s measured) and changes only when an AI is connected or removed.
+ * So an old list is shown at once and refreshed behind it, and saving an agent or a Telegram topic does not
+ * throw it away: only a request that can change which models exist does.
+ */
+const CATALOG = "models.list";
+const CATALOG_STALE_MS = 24 * 60 * 60_000;
+const changesCatalog = (method: string, params: unknown) =>
+  /^(openclaw\.setup\.|models\.|secrets\.|wizard\.|plugins\.)/.test(method)
+  || (method === "config.patch" && /"(models|auth|plugins)"\s*:/.test(String((params as { raw?: unknown } | undefined)?.raw ?? "")));
+
 export type ReadPolicy = (method: string) => number | "neutral" | undefined;
 
 const gatewayPolicy: ReadPolicy = (method) => READ_TTL_MS[method] ?? (NEUTRAL.has(method) ? "neutral" : undefined);
@@ -44,22 +55,30 @@ export class ReadCache {
     if (ttl === undefined) {
       // Also when it ends: a slow change (config.patch took over a minute here) lets a page that polls read
       // the old state meanwhile, and the screen that made the change would then show it as not saved.
-      this.clear();
-      return ask().finally(() => this.clear());
+      const all = changesCatalog(method, params);
+      this.clear(all);
+      return ask().finally(() => this.clear(all));
     }
     const key = `${method} ${JSON.stringify(params ?? {})}`;
     const hit = this.#answers.get(key);
-    const value = hit && this.now() - hit.at < ttl ? (hit.value as Promise<T>) : ask();
-    if (value !== hit?.value) {
-      this.#answers.set(key, { at: this.now(), value });
+    const age = hit ? this.now() - hit.at : Number.POSITIVE_INFINITY;
+    let value = hit && age < ttl ? (hit.value as Promise<T>) : undefined;
+    if (!value) {
+      const fresh = ask();
+      // An old model list is better than a 20-second wait: it is returned now and replaced when the new one arrives.
+      const old = method === CATALOG && hit && age < CATALOG_STALE_MS ? (hit.value as Promise<T>) : undefined;
+      this.#answers.set(key, { at: this.now(), value: old ?? fresh });
+      if (old) fresh.then(() => { if (this.#answers.get(key)?.value === old) this.#answers.set(key, { at: this.now(), value: fresh }); }, () => {});
       // A failed read is not an answer: the next caller asks again.
-      value.catch(() => { if (this.#answers.get(key)?.value === value) this.#answers.delete(key); });
+      else fresh.catch(() => { if (this.#answers.get(key)?.value === fresh) this.#answers.delete(key); });
+      value = old ?? fresh;
     }
     // Each caller gets its own copy: some change the config they read while building a patch.
     return value.then((answer) => structuredClone(answer));
   }
 
-  clear(): void {
-    this.#answers.clear();
+  /** everything: also the model list, for a change that can alter which models exist (and for a new Gateway). */
+  clear(everything = true): void {
+    for (const key of this.#answers.keys()) if (everything || !key.startsWith(`${CATALOG} `)) this.#answers.delete(key);
   }
 }
