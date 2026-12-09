@@ -40,6 +40,7 @@ import { WorkItemsService } from "./company/work-items-service.js";
 import { AgentCharterService } from "./company/agent-charter-service.js";
 import { ActivityService, RunTracker } from "./company/activity-service.js";
 import { getConfig } from "./gateway/config-patch.js";
+import { readCatalog } from "./ai-setup/model-chain.js";
 import { relayChromeExtension } from "./gateway/extension-relay.js";
 import { syncRequestTools } from "./company/work-requests-config.js";
 import { mainSessionKey } from "./chat/chat-service.js";
@@ -204,6 +205,8 @@ async function repairStartup(): Promise<void> {
     ["Telegram files and voice messages", () => telegram.ensureMedia()],
     // Last: the limit may pause scheduled jobs, and that should happen after they are in place.
     ["spending limits", () => budget.enforce(Intl.DateTimeFormat().resolvedOptions().timeZone)],
+    // The slowest read (13-26 s on a busy Gateway) is made here, so the first person to open an agent does not wait for it.
+    ["model list", () => readCatalog(gateway)],
   ];
   for (const [name, repair] of repairs) {
     if (shuttingDown) return;
