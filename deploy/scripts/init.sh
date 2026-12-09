@@ -18,6 +18,16 @@ set -euo pipefail
 DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$DEPLOY_DIR"
 
+# Two installers at once recreate the same containers, break each other and then break the rollback
+# (seen 3.12.2026: "The previous version does not start either"). mkdir is atomic and works without flock.
+LOCK="${TMPDIR:-/tmp}/clawdesk-install-$(printf '%s' "$DEPLOY_DIR${COMPOSE_PROJECT_NAME:-}" | cksum | cut -d' ' -f1).lock"
+if ! mkdir "$LOCK" 2>/dev/null; then
+  echo "Another ClawDesk install or update is already running here. Wait for it to finish."
+  echo "If none is running (it was killed), remove the lock and start again: rmdir $LOCK"
+  exit 1
+fi
+trap 'rmdir "$LOCK" 2>/dev/null' EXIT
+
 DEV=0
 [[ "${1:-}" == "--dev" ]] && DEV=1
 
@@ -104,7 +114,7 @@ if [[ $GUARD == 1 ]]; then
   step "Preparing the update"
   guard_backup
   guard_snapshot
-  trap guard_on_exit EXIT
+  trap 'guard_on_exit; rmdir "$LOCK" 2>/dev/null' EXIT
 fi
 
 # Values from install.sh (or the person) win over what .env had; set-but-empty clears (e.g. --no-https).

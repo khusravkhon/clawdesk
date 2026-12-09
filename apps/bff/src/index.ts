@@ -31,7 +31,7 @@ import { LibraryService } from "./library/library-service.js";
 import { MemoryNoteService } from "./library/memory-note-service.js";
 import { ReminderService } from "./schedules/reminder-service.js";
 import { repairAgentFolders } from "./provision/agent-folders.js";
-import { liveAgentIds, repairAgentCommunication, repairScheduleGuard } from "./provision/agent-communication.js";
+import { liveAgentIds, repairAgentCommunication, repairBackgroundWork, repairScheduleGuard } from "./provision/agent-communication.js";
 import { repairPluginAllowlist } from "./provision/plugin-allowlist.js";
 import { WorkRequestsService } from "./company/work-requests-service.js";
 import { AccessService } from "./company/access-service.js";
@@ -171,6 +171,7 @@ async function repairStartup(): Promise<void> {
     ["personal agent session policy and restricted ask-main configuration (tool availability unverified)", () => repairAgentCommunication({ gateway, db })],
     // A scheduled run must not send its text itself as well: OpenClaw would deliver it a second time.
     ["scheduled runs answer once", () => repairScheduleGuard({ gateway })],
+    ["background work limits", () => repairBackgroundWork({ gateway })],
     ["managed agent folders",() => repairAgentFolders({ gateway, db, bridge, logger })],
     // GitHub teams made before OpenClaw refused binds into /workspace: members get copies in their workspaces.
     ["team repository copies", () => teams.repairWorkspaces()],
