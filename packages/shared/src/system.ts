@@ -91,3 +91,19 @@ export const SaveAlertsRequest = z.object({ enabled: z.boolean() }).strict();
 export const BackgroundWorkDto = z.object({ limit: z.number(), recommended: z.number(), memoryGb: z.number() });
 export type BackgroundWorkDto = z.infer<typeof BackgroundWorkDto>;
 export const SaveBackgroundWorkRequest = z.object({ limit: z.number().int().min(1).max(8) }).strict();
+
+const ContainerLoad = z.object({ name: z.string(), memoryBytes: z.number(), cpuPercent: z.number() });
+/** What the server is busy with now. Swap and containers are null where they cannot be read. */
+export const ServerLoadDto = z.object({
+  cores: z.number(),
+  /** Share of all cores busy over the last few seconds, 0-100. */
+  cpuPercent: z.number(),
+  memory: z.object({ totalBytes: z.number(), usedBytes: z.number() }),
+  swap: z.object({ totalBytes: z.number(), usedBytes: z.number() }).nullable(),
+  disk: z.object({ totalBytes: z.number(), usedBytes: z.number() }).nullable(),
+  containers: z.array(ContainerLoad).nullable(),
+  sandboxes: z.object({ count: z.number(), memoryBytes: z.number(), cpuPercent: z.number() }).nullable(),
+  /** The last ten minutes, one reading every five seconds, oldest first. */
+  history: z.array(z.object({ at: z.number(), cpuPercent: z.number(), memoryPercent: z.number() })),
+});
+export type ServerLoadDto = z.infer<typeof ServerLoadDto>;

@@ -151,7 +151,7 @@ gateway.onEvent((event) => {
   if (failure) alerts.report(...failure);
 });
 
-const app = await buildApp({ alerts, logger, gateway, db, aiSetup, signIn, telegram, freeModels, sources, notionPattern, skills, mcp, approvals, assistant, auth, backups, bridge, space, teams, audit, video, videoDir: config.videoDir, library, budget, notes, reminders, requests, access, workItems, charters, activity, onActivity, sandboxEnabled: config.sandboxEnabled, webDist: config.webDist, trustProxy: config.trustProxy });
+const app = await buildApp({ alerts, logger, gateway, db, aiSetup, signIn, telegram, freeModels, sources, notionPattern, skills, mcp, approvals, assistant, auth, backups, bridge, space, teams, audit, video, videoDir: config.videoDir, dataDir: config.dataDir, library, budget, notes, reminders, requests, access, workItems, charters, activity, onActivity, sandboxEnabled: config.sandboxEnabled, webDist: config.webDist, trustProxy: config.trustProxy });
 
 relayChromeExtension(app.server, config.gateway.url);
 gateway.start();

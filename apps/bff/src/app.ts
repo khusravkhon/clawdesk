@@ -61,6 +61,7 @@ import { registerStorageRoutes } from "./routes/storage.js";
 import type { AlertService } from "./alerts/alert-service.js";
 import { registerAlertRoutes } from "./routes/alerts.js";
 import { registerBackgroundWorkRoutes } from "./routes/background-work.js";
+import { registerServerLoadRoutes } from "./routes/server-load.js";
 import { registerChromeRoutes } from "./routes/chrome.js";
 import { registerSpaceRoutes } from "./routes/space.js";
 import { registerTeamRoutes } from "./routes/teams.js";
@@ -103,6 +104,8 @@ export type AppDeps = {
   video?: VideoService;
   /** Kept video originals, read-only for the panel; absent when this install keeps none. */
   videoDir?: string | undefined;
+  /** Where the panel keeps its data: the disk the load card measures. */
+  dataDir?: string | undefined;
   /** The owner's library of read materials; the panel passes its own instance. */
   library?: LibraryService;
   /** Spending limits; the panel passes its own instance so startup can apply them. */
@@ -189,6 +192,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerChromeRoutes(app, deps);
   registerAlertRoutes(app, deps);
   registerBackgroundWorkRoutes(app, deps);
+  registerServerLoadRoutes(app, deps);
   const personalTimeZone = () => deps.space.mode() === "personal" ? deps.space.get()?.timezone : undefined;
   const budget = deps.budget ?? new BudgetService({ gateway: deps.gateway, db: deps.db, logger: deps.logger.child({ component: "budget" }) });
   registerScheduleRoutes(app, { schedules: new ScheduleService({ ...deps, timeZone: personalTimeZone, checkAutomaticWork: async () => {
