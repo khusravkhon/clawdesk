@@ -53,7 +53,10 @@ export function embeddingPatch(result) {
   if (result?.defaultModel || !managed?.localService || !Array.isArray(managed.models) || managed.models.length !== 0) {
     throw new MemoryError("setup_conflict");
   }
-  return { models: { providers: { "llama-cpp": managed } }, memory: { search: { enabled: true, provider: "local", fallback: "none" } } };
+  // OpenClaw stops an idle engine after 10 minutes; the next memory_search then starts it again and misses its
+  // fixed 15 s limit (10.12.2026). Kept running, it holds about 2 GB.
+  const service = { ...managed, localService: { ...managed.localService, idleStopMs: 0 } };
+  return { models: { providers: { "llama-cpp": service } }, memory: { search: { enabled: true, provider: "local", fallback: "none" } } };
 }
 
 export function parseMemoryJson(out) {

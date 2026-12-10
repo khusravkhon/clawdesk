@@ -45,6 +45,7 @@ test("consent is mandatory and only the known embedding prompt is accepted", asy
 });
 
 test("only an embedding-only patch is applied; chat settings remain intact", async (t) => {
+  assert.equal(embeddingPatch({ configPatch: { models: { providers: { "llama-cpp": { ...managed, localService: { ...managed.localService, idleStopMs: 600000 } } } } } }).models.providers["llama-cpp"].localService.idleStopMs, 0, "the engine is kept running");
   assert.throws(() => embeddingPatch({ defaultModel: "chat/model" }), { code: "setup_conflict" });
   assert.throws(() => embeddingPatch({ configPatch: { models: { providers: { "llama-cpp": { ...managed, models: [{ id: "chat" }] } } } } }), { code: "setup_conflict" });
   const config = { agents: { defaults: { model: "openai-codex/chat" }, entries: { main: {}, trainer: {}, cloud: { memory: { search: { provider: "openai" } } } } }, models: { providers: { openai: { api: "preserved" } } } };

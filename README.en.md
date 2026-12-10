@@ -51,7 +51,8 @@ Ubuntu 22.04 / 24.04 or Debian 12, x86-64, ports 80 and 443 open.
 | Enough for | the main agent and one or two juniors | a team of agents, schedules, the browser, building images on the server |
 
 Most of the memory goes to the OpenClaw
-Gateway, and it grows with the number of agents; the panel and Caddy together take under 300 MB. Models run at the
+Gateway, and it grows with the number of agents; the panel and Caddy together take under 300 MB. Local memory search for agents (turned on in the panel) holds about 2 GB more; on a 4 GB server choose
+"Keywords only" search. Models run at the
 provider, so no GPU is needed. You need a key or a subscription for at least one model provider.
 
 ## Install
