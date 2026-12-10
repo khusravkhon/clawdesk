@@ -69,6 +69,7 @@ import { removeWorkspaceSkill, SkillRemoveError } from "./clawdesk-skills.mjs";
 import { cancelVideo, downloadVideo, framesOfVideo, studyVideo, videoProgress, VideoError } from "./clawdesk-video.mjs";
 import { LocalMemory, MemoryError } from "./clawdesk-memory.mjs";
 import { ChromeError, chromePair } from "./clawdesk-chrome.mjs";
+import { containerLoad } from "./clawdesk-load.mjs";
 import { StorageManager, StorageError } from "./clawdesk-storage.mjs";
 import { ProjectFolders, ProjectFolderError } from "./clawdesk-project-folders.mjs";
 import { ProjectBuilder } from "./clawdesk-project-builder.mjs";
@@ -683,6 +684,7 @@ async function handle(req) {
     return ownerFileCall(() => ownerFiles.upload(body.name, body.base64));
   }
   if (req.method === "GET" && url.pathname === "/openclaw/update") return { status: 200, body: await openclawUpdateInfo() };
+  if (req.method === "GET" && url.pathname === "/system/load") return containerLoad();
   if (req.method === "GET" && url.pathname === "/backup/list") return { status: 200, body: { backups: await listBackups() } };
   // Company requests filed by agents (clawdesk-requests plugin): the panel reads, stores, then acknowledges.
   if (req.method === "GET" && url.pathname === "/requests/spool") return { status: 200, body: await readRequestsSpool(requestsSpoolDir(process.env.OPENCLAW_STATE_DIR || "/var/lib/clawdesk/openclaw")) };

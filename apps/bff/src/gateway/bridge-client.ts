@@ -52,6 +52,8 @@ const BRIDGE_READ_TTL_MS: Record<string, number> = {
   "GET /telegram/audio": 60_000,
   "GET /mcp/status": 60_000,
   "GET /google/status": 60_000,
+  // docker stats takes two seconds and a little CPU itself: several open tabs share one reading.
+  "GET /system/load": 10_000,
 };
 
 export class BridgeClient {
@@ -159,6 +161,11 @@ export class BridgeClient {
 
   claudeLogout(): Promise<{ ok: true }> {
     return this.#call("POST", "/claude/logout", {}, 40_000);
+  }
+
+  /** Memory and CPU per container (deploy/clawdesk-load.mjs). */
+  containerLoad(): Promise<Pick<import("@clawdesk/shared").ServerLoadDto, "containers" | "sandboxes">> {
+    return this.#call("GET", "/system/load", undefined, 25_000);
   }
 
   /** The person's Chrome through the OpenClaw extension (deploy/clawdesk-chrome.mjs). */

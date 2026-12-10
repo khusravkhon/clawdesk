@@ -286,6 +286,7 @@ export const api = {
   system: {
     alerts: () => request<import("@clawdesk/shared").AlertsDto>("/api/system/alerts"),
     saveAlerts: (enabled: boolean) => post<import("@clawdesk/shared").AlertsDto>("/api/system/alerts", { enabled }),
+    load: () => request<import("@clawdesk/shared").ServerLoadDto>("/api/system/load"),
     backgroundWork: () => request<import("@clawdesk/shared").BackgroundWorkDto>("/api/system/background-work"),
     saveBackgroundWork: (limit: number) => post<import("@clawdesk/shared").BackgroundWorkDto>("/api/system/background-work", { limit }),
     restartGateway: () => post<{ restarted: true }>("/api/system/gateway/restart", { confirm: true }),

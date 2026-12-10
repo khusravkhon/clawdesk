@@ -211,6 +211,25 @@
     "back": "Back"
   },
   "status": {
+    "load": {
+      "title": "Server load",
+      "cpu": "CPU",
+      "memory": "Memory",
+      "swap": "Swap file",
+      "disk": "Disk",
+      "cores": "cores: {n}",
+      "of": "{used} of {total}",
+      "container": "Container",
+      "sandboxes": "Agent sandboxes: {n}",
+      "tight": "Memory or disk is almost full. If agents started to answer slowly, lower the number of background tasks under System or free some space.",
+      "about": "CPU is the share of busy cores over the last 5 seconds. Memory is counted without the disk cache. Readings refresh every 5 seconds; the chart keeps the last 10 minutes and starts again when the panel restarts.",
+      "chart": {
+        "cpu": "CPU over 10 minutes",
+        "memory": "Memory over 10 minutes",
+        "from": "10 minutes ago",
+        "now": "now"
+      }
+    },
     "restart": {
       "button": "Restart Gateway",
       "open": "Open restart controls",

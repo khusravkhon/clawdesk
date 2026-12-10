@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import type { GatewayConnectionState } from "@clawdesk/shared";
-import { NAlert, NButton, NCard, NDescriptions, NDescriptionsItem, NEmpty, NList, NListItem, NPopconfirm, NSpace, NTag, NThing } from "naive-ui";
-import { onMounted, onUnmounted, ref } from "vue";
+import type { GatewayConnectionState, ServerLoadDto } from "@clawdesk/shared";
+import { NAlert, NButton, NCard, NDescriptions, NDescriptionsItem, NEmpty, NList, NListItem, NPopconfirm, NProgress, NSpace, NTag, NThing } from "naive-ui";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import PageHeader from "../components/ui/PageHeader.vue";
 import { useSystemStore } from "../stores/system";
 import { api, ApiError } from "../api/client";
+import { formatBytes } from "../format";
+import LoadChart from "../components/LoadChart.vue";
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const system = useSystemStore();
 const restarting = ref(false);
 const restartResult = ref<"success" | "error" | "warning" | null>(null);
@@ -44,12 +46,37 @@ const stateType: Record<GatewayConnectionState, "success" | "warning" | "error" 
   disconnected: "error",
 };
 
+// --- Server load: the server samples itself every five seconds and keeps ten minutes; the page just follows.
+const load = ref<ServerLoadDto | null>(null);
+const bytes = (value: number) => formatBytes(value, locale.value);
+const percent = (used: number, total: number) => (total > 0 ? Math.min(100, Math.round((used / total) * 100)) : 0);
+const barStatus = (value: number): "success" | "warning" | "error" => (value >= 90 ? "error" : value >= 75 ? "warning" : "success");
+const bars = computed(() => {
+  const now = load.value;
+  if (!now) return [];
+  const usage = (key: string, part: { usedBytes: number; totalBytes: number }) => ({ key, value: percent(part.usedBytes, part.totalBytes), detail: t("status.load.of", { used: bytes(part.usedBytes), total: bytes(part.totalBytes) }) });
+  return [
+    { key: "cpu", value: now.cpuPercent, detail: t("status.load.cores", { n: now.cores }) },
+    usage("memory", now.memory),
+    ...(now.swap?.totalBytes ? [usage("swap", now.swap)] : []),
+    ...(now.disk ? [usage("disk", now.disk)] : []),
+  ];
+});
+const charts = computed(() => (["cpu", "memory"] as const).map((key) => ({
+  key,
+  points: (load.value?.history ?? []).map((h) => ({ at: h.at, value: key === "cpu" ? h.cpuPercent : h.memoryPercent })),
+})));
+const refreshLoad = () => api.system.load().then((value) => { load.value = value; }, () => {});
+
 let timer: ReturnType<typeof setInterval> | undefined;
+let loadTimer: ReturnType<typeof setInterval> | undefined;
 onMounted(() => {
   void system.refresh();
+  void refreshLoad();
   timer = setInterval(() => void system.refresh(), 5_000);
+  loadTimer = setInterval(() => void refreshLoad(), 5_000);
 });
-onUnmounted(() => clearInterval(timer));
+onUnmounted(() => { clearInterval(timer); clearInterval(loadTimer); });
 </script>
 
 <template>
@@ -59,6 +86,30 @@ onUnmounted(() => clearInterval(timer));
     </page-header>
     <n-space vertical size="large">
       <n-alert v-if="!system.panelReachable" type="error">{{ t("status.unreachable") }}</n-alert>
+
+      <n-card v-if="load" :title="t('status.load.title')" data-testid="server-load">
+        <div class="load-bars">
+          <div v-for="bar in bars" :key="bar.key" class="load-bar">
+            <div class="load-head"><strong>{{ t('status.load.' + bar.key) }}</strong><span class="muted">{{ bar.detail }}</span></div>
+            <n-progress type="line" :percentage="bar.value" :status="barStatus(bar.value)" :height="10" :aria-label="t('status.load.' + bar.key)" />
+          </div>
+        </div>
+        <div v-if="(load.history.length ?? 0) > 1" class="load-bars load-charts">
+          <div v-for="chart in charts" :key="chart.key">
+            <strong class="chart-title">{{ t('status.load.chart.' + chart.key) }}</strong>
+            <load-chart :points="chart.points" :label="t('status.load.chart.' + chart.key)" :time-labels="[t('status.load.chart.from'), t('status.load.chart.now')]" />
+          </div>
+        </div>
+        <n-alert v-if="bars.some((bar) => bar.key !== 'cpu' && bar.value >= 90)" type="warning" class="mt">{{ t("status.load.tight") }}</n-alert>
+        <table v-if="load.containers" class="load-table">
+          <thead><tr><th>{{ t("status.load.container") }}</th><th>{{ t("status.load.memory") }}</th><th>{{ t("status.load.cpu") }}</th></tr></thead>
+          <tbody>
+            <tr v-for="c in load.containers" :key="c.name"><td>{{ c.name }}</td><td>{{ bytes(c.memoryBytes) }}</td><td>{{ c.cpuPercent }}%</td></tr>
+            <tr v-if="load.sandboxes?.count"><td>{{ t("status.load.sandboxes", { n: load.sandboxes.count }) }}</td><td>{{ bytes(load.sandboxes.memoryBytes) }}</td><td>{{ load.sandboxes.cpuPercent }}%</td></tr>
+          </tbody>
+        </table>
+        <p class="muted load-note">{{ t("status.load.about") }}</p>
+      </n-card>
 
       <template v-if="system.health">
         <n-card :title="t('status.gateway')">
@@ -123,4 +174,13 @@ onUnmounted(() => clearInterval(timer));
 .mt {
   margin-top: 12px;
 }
+.load-bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px 24px; }
+.load-charts { margin-top: 18px; }
+.chart-title { font-size: 13.5px; }
+.load-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 13.5px; }
+.load-table { width: 100%; margin-top: 16px; border-collapse: collapse; font-size: 13.5px; }
+.load-table th, .load-table td { padding: 6px 8px; text-align: left; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.load-table th { border-top: 0; color: var(--muted); font-weight: 500; }
+.load-table td:not(:first-child), .load-table th:not(:first-child) { text-align: right; white-space: nowrap; }
+.load-note { margin: 12px 0 0; font-size: 12.5px; }
 </style>
