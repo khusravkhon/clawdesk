@@ -163,6 +163,7 @@ jobs:
           cat pr-body.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Push the branch
+        id: push
         if: env.DRY_RUN != 'true'
         run: |
           git config user.name "github-actions[bot]"
@@ -173,6 +174,7 @@ jobs:
           git push origin "$BRANCH"
 
       - name: Open the pull request
+        id: pr
         if: env.DRY_RUN != 'true'
         uses: actions/github-script@v7
         env:
@@ -192,6 +194,15 @@ jobs:
               // A bump whose checks fail is a heads-up, not a merge candidate.
               draft: failed,
             });
+            core.setOutput("number", pr.number);
             const labels = [...JSON.parse(process.env.LABELS), ...(failed ? ["checks failed"] : [])];
             await github.rest.issues.addLabels({ ...context.repo, issue_number: pr.number, labels });
             core.notice(`Opened ${pr.html_url}`);
+
+      # Without a pull request the branch would block this version for good (plan skips existing branches),
+      # so take it back and let the next run try again.
+      - name: Remove the branch when no pull request was opened
+        if: failure() && steps.push.outcome == 'success' && steps.pr.outcome == 'failure' && steps.pr.outputs.number == ''
+        run: |
+          git push origin --delete "$BRANCH"
+          echo "::error::The pull request was not opened, so $BRANCH was deleted. If the log says Actions may not create pull requests, turn on Settings → Actions → General → Allow GitHub Actions to create and approve pull requests, or add the OPENCLAW_BUMP_TOKEN secret."
