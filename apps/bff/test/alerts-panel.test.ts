@@ -4,7 +4,7 @@ import path from "node:path";
 import Fastify from "fastify";
 import pino from "pino";
 import { describe, expect, it } from "vitest";
-import { AlertService, OutageWatch } from "../src/alerts/alert-service.js";
+import { AlertService, isFollowUpFailure, OutageWatch } from "../src/alerts/alert-service.js";
 import { openDb } from "../src/db/client.js";
 import { alertsEnabled, registerAlertRoutes } from "../src/routes/alerts.js";
 
@@ -22,6 +22,17 @@ describe("alerts: the switch, the list and Gateway outages", () => {
     expect(watch.check("connecting", null, 20 * MIN)).toBeNull();
     expect(watch.check("connected", null, 25 * MIN)).toEqual(["the Gateway was unreachable for 15 min", "connect ECONNREFUSED"]);
     expect(watch.check("connected", null, 26 * MIN)).toBeNull();
+  });
+
+  it("a failed follow-up after an agent's answer is listed, not sent", () => {
+    const sent: string[] = [];
+    const alerts = new AlertService({ send: async (text) => { sent.push(text); }, locale: () => "en", version: "1", logger: pino({ level: "silent" }) });
+    for (const detail of ["prepared model runtime plugin generation was superseded for /data/agents/mentor/agent", "The configured model is unavailable"]) {
+      alerts.report('agent "mentor": a run failed', detail, !isFollowUpFailure(detail));
+    }
+    expect(alerts.recent()).toHaveLength(2);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain("unavailable");
   });
 
   it("switched off: listed in the panel, not sent; the switch is kept in the database", async () => {
