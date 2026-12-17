@@ -10,7 +10,8 @@ import { AuthError, type AuthService, type IssuedSession } from "../auth/auth-se
 const COOKIE = "clawdesk_session";
 /** Reachable without a session. */
 const PUBLIC_ROUTES = new Set(["/api/health"]);
-const PUBLIC_PREFIX = "/api/auth/";
+/** Sign-in itself, and addresses that carry their own secret (routes/notion-hook.ts). */
+const PUBLIC_PREFIXES = ["/api/auth/", "/api/hooks/"];
 
 export function registerAuthRoutes(app: FastifyInstance, deps: { auth: AuthService }): void {
   const { auth } = deps;
@@ -23,7 +24,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: { auth: AuthServi
     }
     // The matched route, not the raw path: "/api/auth/../agents" must not count as public.
     const route = request.routeOptions.url ?? path;
-    if (PUBLIC_ROUTES.has(route) || route.startsWith(PUBLIC_PREFIX)) return;
+    if (PUBLIC_ROUTES.has(route) || PUBLIC_PREFIXES.some((prefix) => route.startsWith(prefix))) return;
     const session = auth.check(readCookie(request));
     if (!session) {
       // A page the browser opens directly (OAuth return trips) goes to the sign-in screen.

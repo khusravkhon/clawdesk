@@ -47,6 +47,14 @@ export function runFailure(event: { event?: string; payload?: unknown }): [what:
 }
 
 /**
+ * After one agent answers another, OpenClaw 2026.8.35 runs an extra "announce" step in the answering agent's
+ * session, and that step can fail with this text although the answer was delivered (16.12.2026). Nothing for the
+ * owner to do: listed in the panel, not sent.
+ * shortcut: told apart by the text only, so a real run failing the same way is not sent either; drop it when OpenClaw fixes the step.
+ */
+export const isFollowUpFailure = (detail: string): boolean => detail.includes("plugin generation was superseded");
+
+/**
  * While the Gateway is down nothing can be sent: Telegram goes through it. So the owner hears about an outage
  * when it is over, with how long it lasted. Short gaps (a restart after a config change) are not reported.
  */
@@ -84,16 +92,16 @@ export class AlertService {
     return this.#recent;
   }
 
-  /** Never throws and never waits: an alert must not break or slow what it reports. */
-  report(what: string, detail = ""): void {
+  /** Never throws and never waits: an alert must not break or slow what it reports. `send` false: only listed. */
+  report(what: string, detail = "", send = true): void {
     try {
-      this.#report(what, detail);
+      this.#report(what, detail, send);
     } catch (error) {
       this.deps.logger.warn({ reason: (error as Error).message }, "alert not delivered");
     }
   }
 
-  #report(what: string, detail: string): void {
+  #report(what: string, detail: string, send: boolean): void {
     const now = (this.deps.now ?? Date.now)();
     const key = alertKey(what, detail);
     const last = this.#sent.get(key);
@@ -104,7 +112,7 @@ export class AlertService {
     this.#sent.set(key, { at: now, repeats: 0 });
     this.#recent = [{ at: now, what: scrub(what), detail: scrub(detail).slice(0, MAX_DETAIL) }, ...this.#recent].slice(0, KEPT);
     // Switched off: still listed in the panel, not sent.
-    if (this.deps.enabled?.() === false) return;
+    if (!send || this.deps.enabled?.() === false) return;
     const locale = this.deps.locale();
     const text = [
       TITLE[locale],
