@@ -69,7 +69,9 @@ const ACTIONS: Record<string, string> = {
 };
 
 /** Too frequent to be worth a line each; their effects show in the agents' log. */
-const SKIP = new Set(["POST /api/sources/github/poll", "POST /api/chat/:agentId/send", "POST /api/chat/:agentId/abort", "POST /api/ai/signin/:sessionId/answer", "DELETE /api/ai/signin/:sessionId"]);
+const SKIP = new Set(["POST /api/sources/github/poll", "POST /api/chat/:agentId/send", "POST /api/chat/:agentId/abort", "POST /api/ai/signin/:sessionId/answer", "DELETE /api/ai/signin/:sessionId",
+  // Machines, not the owner; and the address holds a secret that must not land in the log.
+  "POST /api/hooks/notion/:key", "POST /api/hooks/notion/:key/changes"]);
 
 const KEEP_ROWS = 20_000;
 const PAGE = 50;

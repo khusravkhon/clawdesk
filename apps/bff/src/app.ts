@@ -62,6 +62,7 @@ import type { AlertService } from "./alerts/alert-service.js";
 import { registerAlertRoutes } from "./routes/alerts.js";
 import { registerBackgroundWorkRoutes } from "./routes/background-work.js";
 import { registerServerLoadRoutes } from "./routes/server-load.js";
+import { registerNotionHookRoutes } from "./routes/notion-hook.js";
 import { registerChromeRoutes } from "./routes/chrome.js";
 import { registerSpaceRoutes } from "./routes/space.js";
 import { registerTeamRoutes } from "./routes/teams.js";
@@ -185,6 +186,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerTelegramRoutes(app, deps);
   registerFreeModelRoutes(app, deps);
   registerSourceRoutes(app, deps);
+  registerNotionHookRoutes(app, deps);
   registerExtensionRoutes(app, deps);
   registerApprovalRoutes(app, deps);
   registerAssistantRoutes(app, deps);

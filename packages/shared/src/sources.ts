@@ -208,3 +208,24 @@ export type ChromeStatusDto = z.infer<typeof ChromeStatusDto>;
 /** The string pasted into the extension once; it works as a password to the browser. */
 export const ChromePairingDto = z.object({ pairingString: z.string().min(1) });
 export type ChromePairingDto = z.infer<typeof ChromePairingDto>;
+
+/** Notion tells the panel which pages changed, so a scheduled run does not read everything. */
+export const NotionHookChange = z.object({ id: z.string(), type: z.string(), event: z.string(), at: z.number(), by: z.enum(["person", "bot"]) });
+export type NotionHookChange = z.infer<typeof NotionHookChange>;
+export const NotionHookDto = z.discriminatedUnion("enabled", [
+  z.object({ enabled: z.literal(false) }),
+  z.object({
+    enabled: z.literal(true),
+    /** The address the owner gives Notion. */
+    url: z.string(),
+    /** Where the agent asks what changed. */
+    agentUrl: z.string(),
+    /** Notion's verification token, until the first signed event. */
+    token: z.string().nullable(),
+    verified: z.boolean(),
+    waiting: z.number(),
+    lastEventAt: z.number().nullable(),
+  }),
+]);
+export type NotionHookDto = z.infer<typeof NotionHookDto>;
+export const ConfirmNotionChangesRequest = z.object({ until: z.number() }).strict();
