@@ -315,7 +315,7 @@
     "backup": "Backup {n}",
     "ready": "connected",
     "notReady": "no access",
-    "notReadyHint": "A model marked “no access” has no key or subscription connected, so OpenClaw skips it. Connect it with “Connect a new AI” or remove it from the list.",
+    "notReadyHint": "OpenClaw skips a model marked “no access”: it has no key or subscription connected, or the provider is not offering it to your account right now. Connect it with “Connect a new AI” or remove it from the list. “Connected” does not check limits.",
     "up": "Move up",
     "down": "Move down",
     "remove": "Remove",

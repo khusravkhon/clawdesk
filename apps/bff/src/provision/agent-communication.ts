@@ -66,6 +66,9 @@ export function sandboxPluginGate(policy: AgentTools = {}, pluginId: string): Ag
   return current.includes(pluginId) || current.includes("group:plugins") ? null : { [key]: [...current, pluginId] };
 }
 
+/** OpenClaw 2026.8.35 names its cron tool "automations". */
+export const SCHEDULE_TOOL = "automations";
+
 export function mainPluginPatch(config: CommunicationConfig, personal: { id: string; canAskMain: boolean }[], existing: ReadonlySet<string>) {
   const allowedAgentIds = personal.filter(({ id, canAskMain }) => canAskMain && existing.has(id)).map(({ id }) => id).sort();
   const current = config.plugins?.entries?.[ASK_MAIN_PLUGIN];
@@ -73,7 +76,9 @@ export function mainPluginPatch(config: CommunicationConfig, personal: { id: str
   const paths = [...new Set([...(config.plugins?.load?.paths ?? []), ASK_MAIN_PATH])];
   const allow = config.plugins?.allow ? [...new Set([...config.plugins.allow, ASK_MAIN_PLUGIN])] : undefined;
   // Personal juniors run sandboxed: without the gate the granted tool is invisible to them.
-  const gate = allowedAgentIds.length ? sandboxPluginGate(config.tools?.sandbox?.tools, ASK_MAIN_PLUGIN) : null;
+  const askGate = allowedAgentIds.length ? sandboxPluginGate(config.tools?.sandbox?.tools, ASK_MAIN_PLUGIN) : null;
+  // OpenClaw denies its scheduling tool in a sandbox unless it is named here; a junior manages only the schedules it owns.
+  const gate = personal.length ? sandboxPluginGate({ ...config.tools?.sandbox?.tools, ...askGate }, SCHEDULE_TOOL) ?? askGate : askGate;
   const same = current?.enabled === true && JSON.stringify(current.config?.allowedAgentIds) === JSON.stringify(allowedAgentIds)
     && JSON.stringify(config.plugins?.load?.paths) === JSON.stringify(paths) && (!allow || JSON.stringify(config.plugins?.allow) === JSON.stringify(allow));
   if (same && !gate) return null;
