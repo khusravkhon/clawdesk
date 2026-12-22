@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { openDb } from "../src/db/client.js";
 import { agents } from "../src/db/schema.js";
 import type { GatewayService } from "../src/gateway/gateway-service.js";
-import { backgroundWorkPatch, agentCommunicationPatch, mainPluginPatch, personalAgentTools, repairAgentCommunication, scheduleGuardPatch, SCHEDULE_TOOL, ASK_MAIN_PLUGIN, ASK_MAIN_TOOL, CROSS_SESSION_TOOLS, SCHEDULE_GUARD_PATH, SCHEDULE_GUARD_PLUGIN, type CommunicationConfig } from "../src/provision/agent-communication.js";
+import { backgroundWorkPatch, agentCommunicationPatch, mainPluginPatch, personalAgentTools, repairAgentCommunication, scheduleGuardPatch, SCHEDULE_TOOL, JUNIOR_SANDBOX_TOOLS, ASK_MAIN_PLUGIN, ASK_MAIN_TOOL, CROSS_SESSION_TOOLS, SCHEDULE_GUARD_PATH, SCHEDULE_GUARD_PLUGIN, type CommunicationConfig } from "../src/provision/agent-communication.js";
 
 function merge(target: Record<string, unknown>, patch: Record<string, unknown>): void {
   for (const [key, value] of Object.entries(patch)) {
@@ -57,12 +57,12 @@ describe("permitted agent communication", () => {
     expect(patch.plugins.allow).toEqual(["telegram", ASK_MAIN_PLUGIN]);
     expect(patch.plugins.entries[ASK_MAIN_PLUGIN].config.allowedAgentIds).toEqual(["trainer"]);
     // A granted sandboxed junior sees the tool only once the sandbox gate names the plugin.
-    expect(patch.tools).toEqual({ sandbox: { tools: { alsoAllow: [ASK_MAIN_PLUGIN, SCHEDULE_TOOL] } } });
+    expect(patch.tools).toEqual({ sandbox: { tools: { alsoAllow: [ASK_MAIN_PLUGIN, ...JUNIOR_SANDBOX_TOOLS] } } });
     const applied = { tools: patch.tools, plugins: patch.plugins, agents: { entries: { trainer: {}, finance: {} } } };
     expect(mainPluginPatch(applied, [{ id: "trainer", canAskMain: true }], new Set(["trainer"]))).toBeNull();
-    expect(mainPluginPatch({ ...applied, tools: { sandbox: { tools: { alsoAllow: ["clawdesk-requests"] } } } }, [{ id: "trainer", canAskMain: true }], new Set(["trainer"]))).toEqual({ tools: { sandbox: { tools: { alsoAllow: ["clawdesk-requests", ASK_MAIN_PLUGIN, SCHEDULE_TOOL] } } } });
+    expect(mainPluginPatch({ ...applied, tools: { sandbox: { tools: { alsoAllow: ["clawdesk-requests"] } } } }, [{ id: "trainer", canAskMain: true }], new Set(["trainer"]))).toEqual({ tools: { sandbox: { tools: { alsoAllow: ["clawdesk-requests", ASK_MAIN_PLUGIN, ...JUNIOR_SANDBOX_TOOLS] } } } });
     // An owner who denied scheduling in the sandbox keeps the deny.
-    expect(mainPluginPatch({ ...applied, tools: { sandbox: { tools: { alsoAllow: [ASK_MAIN_PLUGIN], deny: [SCHEDULE_TOOL] } } } }, [{ id: "trainer", canAskMain: true }], new Set(["trainer"]))).toBeNull();
+    expect(mainPluginPatch({ ...applied, tools: { sandbox: { tools: { alsoAllow: [ASK_MAIN_PLUGIN, "memory_search", "memory_get"], deny: [SCHEDULE_TOOL] } } } }, [{ id: "trainer", canAskMain: true }], new Set(["trainer"]))).toBeNull();
   });
 
   it("loads the schedule guard once in every install and respects an owner who turned it off", () => {
