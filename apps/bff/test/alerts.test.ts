@@ -14,11 +14,22 @@ describe("alerts to the owner", () => {
     alerts.report("POST /api/agents → 502", 'step "config.patch" failed: agent "mentor-1" not found');
     alerts.report("POST /api/agents → 502", 'step "config.patch" failed: agent "mentor-2" not found');
     alerts.report("POST /api/telegram/bots → 504", "gateway did not answer config.patch in time");
-    expect(sent).toHaveLength(2);
+    // The first goes at once; the rest of the hour comes as one list.
+    expect(sent).toHaveLength(1);
     expect(sent[0]!.split("\n")).toEqual(["🚨 ClawDesk: ошибка", "POST /api/agents → 502", 'step "config.patch" failed: agent "mentor-1" not found', "v0.1.45 · 2026-12-06 13:37 UTC"]);
     now += 31 * 60_000;
     alerts.report("POST /api/agents → 502", 'step "config.patch" failed: agent "mentor-3" not found');
-    expect(sent[2]).toContain("Повторилась ещё 1 раз");
+    alerts.report('agent "main": a run failed', "You've reached your Codex subscription usage limit.");
+    expect(sent).toHaveLength(1);
+    now += 30 * 60_000;
+    alerts.flush();
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toContain("ещё ошибок за час — 3");
+    expect(sent[1]).toContain("• POST /api/telegram/bots → 504: gateway did not answer");
+    expect(sent[1]).toContain("Повторилась ещё 1 раз");
+    expect(sent[1]).toContain("добавьте запасную модель");
+    alerts.flush();
+    expect(sent).toHaveLength(2);
   });
 
   it("never throws: not when Telegram is down, not when the locale cannot be read", async () => {
