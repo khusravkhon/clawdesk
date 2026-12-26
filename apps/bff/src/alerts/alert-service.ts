@@ -52,7 +52,15 @@ export function runFailure(event: { event?: string; payload?: unknown }): [what:
  * owner to do: listed in the panel, not sent.
  * shortcut: told apart by the text only, so a real run failing the same way is not sent either; drop it when OpenClaw fixes the step.
  */
-export const isFollowUpFailure = (detail: string): boolean => detail.includes("plugin generation was superseded");
+export const isFollowUpFailure = (detail: string): boolean => detail.includes("plugin generation was superseded") || isBusySession(detail);
+
+/**
+ * A finished background run wakes the agent that asked for it; while that agent is still in its own run OpenClaw
+ * refuses the wake with this text and retries by itself in 30 and 120 seconds ("requester settle wake attempt",
+ * Gateway log 26.12.2026). Listed in the panel, not sent.
+ * shortcut: a last retry that also fails looks the same and is not sent either.
+ */
+const isBusySession = (detail: string): boolean => detail.includes("already has an active turn claim");
 
 /**
  * While the Gateway is down nothing can be sent: Telegram goes through it. So the owner hears about an outage
