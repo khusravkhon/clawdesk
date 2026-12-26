@@ -34,6 +34,7 @@ import { ReminderService } from "./schedules/reminder-service.js";
 import { repairAgentFolders } from "./provision/agent-folders.js";
 import { liveAgentIds, repairAgentCommunication, repairBackgroundWork, repairScheduleGuard } from "./provision/agent-communication.js";
 import { repairPluginAllowlist } from "./provision/plugin-allowlist.js";
+import { repairReplyStyle } from "./provision/reply-style.js";
 import { WorkRequestsService } from "./company/work-requests-service.js";
 import { AccessService } from "./company/access-service.js";
 import { WorkItemsService } from "./company/work-items-service.js";
@@ -194,6 +195,8 @@ async function repairStartup(): Promise<void> {
     ["memory provider", repairMemory],
     // New rules of the panel's block (skills in one place, no config changes on its own) reach the assistant.
     ["main assistant instructions", () => assistant.refreshInstructions()],
+    // After the main assistant's own block, so both land in one file without overwriting each other.
+    ["short answers in plain words", () => repairReplyStyle({ gateway })],
     // The Notion pattern's rules follow this version's text in every agent (an edited block is put back).
     ["Notion pattern rules", () => notionPattern.refresh()],
     // Free models: OpenClaw learns the real window of FreeLLMAPI's "auto" (a fixed 32k left agents no room).
