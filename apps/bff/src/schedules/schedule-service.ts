@@ -19,7 +19,7 @@ export type RawJob = {
   declarationKey?: string;
   enabled?: boolean;
   schedule?: { kind?: string; expr?: string; tz?: string; everyMs?: number; at?: string };
-  payload?: { kind?: string; message?: string };
+  payload?: { kind?: string; message?: string; model?: string };
   delivery?: { mode?: string; channel?: string };
   nextRunAtMs?: number;
   lastRunAtMs?: number;
@@ -49,6 +49,7 @@ export function toSchedule(job: RawJob): ScheduleDto | null {
     lastStatus: status(job.state?.lastRunStatus),
     lastError: job.state?.lastError ?? null,
     deliversToTelegram: job.delivery?.channel === "telegram",
+    ...(job.payload?.model ? { model: job.payload.model } : {}),
   };
 }
 

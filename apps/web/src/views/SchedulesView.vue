@@ -220,6 +220,7 @@ onUnmounted(() => {
               </span>
               <span v-else class="last muted">{{ t("schedules.neverRan") }}</span>
               <span v-if="s.deliversToTelegram" class="tg"><send :size="12" /> Telegram</span>
+              <span v-if="s.model" class="tg" :title="t('schedules.ownModelHint')">{{ t("schedules.ownModel", { model: s.model }) }}</span>
               <div class="job-actions">
                 <n-button size="tiny" secondary :loading="busy === s.id" @click="runNow(s)">
                   <template #icon><play :size="12" /></template>

@@ -8,10 +8,11 @@ import { NAlert, NButton, NSelect, NSkeleton, useMessage } from "naive-ui";
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { api, ApiError } from "../api/client";
+import { formatDateTime } from "../format";
 import AiConnect from "./AiConnect.vue";
 
 const props = defineProps<{ agentId: string }>();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const message = useMessage();
 
 const data = ref<ModelChainDto | null>(null);
@@ -19,6 +20,7 @@ const chain = ref<ModelOptionDto[]>([]);
 const picked = ref<string | null>(null);
 const connecting = ref(false);
 const saving = ref(false);
+const checking = ref(false);
 const loadError = ref<string | null>(null);
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.body.message : String(e));
@@ -77,6 +79,21 @@ async function save(): Promise<void> {
   }
 }
 
+async function check(): Promise<void> {
+  checking.value = true;
+  try {
+    const res = await api.ai.checkModels(props.agentId);
+    const seconds = ((res.latencyMs ?? 0) / 1000).toFixed(1);
+    if (!res.ok) message.error(t("models.checkFailed", { error: res.error ?? "" }), { duration: 15_000, closable: true });
+    else if (res.modelRef && res.modelRef.split("@")[0] !== data.value?.chain[0]?.ref.split("@")[0]) message.warning(t("models.checkBackup", { model: res.modelRef }), { duration: 15_000, closable: true });
+    else message.success(t("models.checkOk", { seconds }));
+  } catch (e) {
+    message.error(errText(e));
+  } finally {
+    checking.value = false;
+  }
+}
+
 async function onConnected(): Promise<void> {
   connecting.value = false;
   await load();
@@ -106,7 +123,8 @@ onMounted(load);
             {{ m.label }}
             <span class="provider">{{ m.provider }}</span>
           </span>
-          <span class="state" :class="{ off: !m.ready }">{{ m.ready ? t("models.ready") : t("models.notReady") }}</span>
+          <span v-if="m.limitedUntil !== undefined" class="state off">{{ m.limitedUntil ? t("models.limitedUntil", { time: formatDateTime(new Date(m.limitedUntil).toISOString(), locale) }) : t("models.limited") }}</span>
+          <span v-else class="state" :class="{ off: !m.ready }">{{ m.ready ? t("models.ready") : t("models.notReady") }}</span>
           <span class="actions">
             <n-button quaternary circle size="small" :disabled="i === 0" :aria-label="t('models.up')" @click="move(i, -1)">
               <template #icon><arrow-up :size="15" /></template>
@@ -154,6 +172,7 @@ onMounted(load);
           {{ t("models.save") }}
         </n-button>
         <n-button v-if="dirty" size="small" quaternary @click="fill(data!)">{{ t("models.reset") }}</n-button>
+        <n-button size="small" secondary :disabled="dirty || !chain.length" :loading="checking" @click="check">{{ t("models.check") }}</n-button>
       </div>
       <p class="hint tip">{{ t("models.tip") }}</p>
     </template>

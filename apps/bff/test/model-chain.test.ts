@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { FREE_MODEL_REF } from "@clawdesk/shared";
 import { describe, expect, it } from "vitest";
-import { assertRoomForBackup, baseRef, chainFromSetting, choicesFor, followerIds, clearSessionPins, ModelChainError, syncFollowers, toOptions, validateChain, withBackup, withoutSynthesizedCodexModels } from "../src/ai-setup/model-chain.js";
+import { assertRoomForBackup, baseRef, chainFromSetting, choicesFor, followerIds, clearSessionPins, ModelChainError, syncFollowers, toOptions, validateChain, withBackup, withLimits, withoutSynthesizedCodexModels } from "../src/ai-setup/model-chain.js";
 import { openDb } from "../src/db/client.js";
 import { agents } from "../src/db/schema.js";
 import type { GatewayService } from "../src/gateway/gateway-service.js";
@@ -137,5 +137,16 @@ describe("chats after a model change", () => {
     expect(await clearSessionPins(gateway, ["main"])).toEqual(["agent:main:main", "agent:main:telegram:1"]);
     expect(patched).toEqual([{ key: "agent:main:main", model: null }, { key: "agent:main:telegram:1", model: null }]);
     expect(await clearSessionPins(gateway, [])).toEqual([]);
+  });
+});
+
+describe("a used-up subscription", () => {
+  it("marks the provider's models with the time the limit resets", () => {
+    const models = [{ id: "gpt", provider: "openai", available: true }, { id: "opus", provider: "claude-cli", available: true }];
+    const marked = withLimits(models, [{ provider: "openai", usage: { windows: [{ usedPercent: 40, resetAt: 5 }, { usedPercent: 100, resetAt: 9 }] } }, { provider: "claude-cli", usage: { windows: [{ usedPercent: 99 }] } }]);
+    expect(marked).toEqual([{ ...models[0], limitedUntil: 9 }, models[1]]);
+    expect(toOptions(["openai/gpt"], marked)[0]).toMatchObject({ ready: true, limitedUntil: 9 });
+    expect(withLimits(models, [{ provider: "openai", usage: { windows: [{ usedPercent: 100 }] } }])[0]!.limitedUntil).toBeNull();
+    expect(withLimits(models, [])).toBe(models);
   });
 });

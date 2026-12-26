@@ -62,7 +62,7 @@ describe("permitted agent communication", () => {
     expect(mainPluginPatch(applied, [{ id: "trainer", canAskMain: true }], new Set(["trainer"]))).toBeNull();
     expect(mainPluginPatch({ ...applied, tools: { sandbox: { tools: { alsoAllow: ["clawdesk-requests"] } } } }, [{ id: "trainer", canAskMain: true }], new Set(["trainer"]))).toEqual({ tools: { sandbox: { tools: { alsoAllow: ["clawdesk-requests", ASK_MAIN_PLUGIN, ...JUNIOR_SANDBOX_TOOLS] } } } });
     // An owner who denied scheduling in the sandbox keeps the deny.
-    expect(mainPluginPatch({ ...applied, tools: { sandbox: { tools: { alsoAllow: [ASK_MAIN_PLUGIN, "memory_search", "memory_get"], deny: [SCHEDULE_TOOL] } } } }, [{ id: "trainer", canAskMain: true }], new Set(["trainer"]))).toBeNull();
+    expect(mainPluginPatch({ ...applied, tools: { sandbox: { tools: { alsoAllow: [ASK_MAIN_PLUGIN, ...JUNIOR_SANDBOX_TOOLS.filter((tool) => tool !== SCHEDULE_TOOL)], deny: [SCHEDULE_TOOL] } } } }, [{ id: "trainer", canAskMain: true }], new Set(["trainer"]))).toBeNull();
   });
 
   it("loads the schedule guard once in every install and respects an owner who turned it off", () => {

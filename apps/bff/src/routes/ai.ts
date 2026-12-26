@@ -10,6 +10,7 @@ import {
   type ApiErrorDto,
   type InstallProviderResultDto,
   type ModelChainDto,
+  type ModelCheckDto,
   type SignInStateDto,
 } from "@clawdesk/shared";
 import type { FastifyInstance, FastifyReply } from "fastify";
@@ -56,6 +57,11 @@ export function registerAiRoutes(app: FastifyInstance, deps: { aiSetup: AiSetupS
   app.get("/api/ai/models", async (request): Promise<ModelChainDto> => {
     const { agentId } = AgentQuery.parse(request.query);
     return deps.aiSetup.modelChain(agentId);
+  });
+
+  app.post("/api/ai/models/check", async (request): Promise<ModelCheckDto> => {
+    const { agentId } = AgentQuery.parse(request.query);
+    return deps.aiSetup.checkModels(agentId);
   });
 
   // A junior connected its own AI after creation: it stops following the main agent's models.

@@ -32,7 +32,8 @@ import { MemoryNoteService } from "../library/memory-note-service.js";
 import { ReminderService } from "../schedules/reminder-service.js";
 import { SpaceService } from "../space/space-service.js";
 import { PANEL_VERSION } from "../version.js";
-import { ASK_MAIN_PLUGIN, communicationReplacePaths, mainPluginPatch, SCHEDULE_GUARD_PLUGIN } from "../provision/agent-communication.js";
+import { ASK_MAIN_PLUGIN, communicationReplacePaths, JUNIOR_SANDBOX_TOOLS, mainPluginPatch, SCHEDULE_GUARD_PLUGIN } from "../provision/agent-communication.js";
+import { clearSessionPins } from "../ai-setup/model-chain.js";
 import { REQUESTS_PLUGIN, requestsPluginPatch } from "../company/work-requests-config.js";
 import { ownSkillMd, zipSkillMd } from "../skills/skill-archive.js";
 import { telegramSendRequest } from "../telegram/telegram-service.js";
@@ -414,6 +415,24 @@ async function main(): Promise<void> {
       assert.ok(history.messages.some((m) => m.role === "assistant" && text(m.content).includes(REPLY)), `stub reply not in history: ${text(history.messages).slice(0, 400)}`);
       // Stop on a finished turn: the panel's Stop button may arrive late, and that must not fail.
       await gateway.request("chat.abort", { sessionKey, agentId });
+    });
+
+    await step("model change: a chat's own model is cleared, the model check answers, juniors' tools exist", async () => {
+      const sessionKey = `agent:${agentId}:main`;
+      const listed = await gateway.request<{ sessions?: Record<string, unknown>[] }>("sessions.list", { limit: 500 });
+      const row = listed.sessions?.find((s) => s.key === sessionKey);
+      assert.ok(row, `sessions.list has no row for ${sessionKey}: ${text(listed.sessions?.map((s) => s.key)).slice(0, 300)}`);
+      // The panel reads this field to find chats that hold their own model (ai-setup/model-chain.ts).
+      assert.ok("modelOverrideSource" in row, `sessions.list rows have no modelOverrideSource: ${Object.keys(row).join(", ")}`);
+      await gateway.request("sessions.patch", { key: sessionKey, model: null });
+      assert.deepEqual(await clearSessionPins(gateway, [agentId!]), [], "a chat without its own model was reported as changed");
+      const check = await gateway.request<{ ok?: unknown; modelRef?: unknown; error?: unknown }>("openclaw.setup.verify", { agentId }, { timeoutMs: 90_000 });
+      assert.equal(typeof check.ok, "boolean", `openclaw.setup.verify: ${text(check).slice(0, 200)}`);
+      assert.equal(typeof (check.ok ? check.modelRef : check.error), "string", `openclaw.setup.verify: ${text(check).slice(0, 200)}`);
+      // Names the sandbox policy is given for junior agents: a renamed tool would be allowed under a name nothing has.
+      const catalog = await gateway.request<{ groups?: { tools?: { id: string }[] }[] }>("tools.catalog", { agentId, includePlugins: true });
+      const tools = new Set((catalog.groups ?? []).flatMap((group) => (group.tools ?? []).map((tool) => tool.id)));
+      assert.deepEqual(JUNIOR_SANDBOX_TOOLS.filter((tool) => !tools.has(tool)), [], `tools missing from tools.catalog (has: ${[...tools].join(", ").slice(0, 600)})`);
     });
 
     await step("own skill: skills.upload.begin/chunk/commit + skills.install (upload)", async () => {

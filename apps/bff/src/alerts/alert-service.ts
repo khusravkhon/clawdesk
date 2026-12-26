@@ -15,6 +15,25 @@ const REPEATS: Record<Locale, (n: number) => string> = {
   tg: (n) => `Аз паёми охирин боз ${n} маротиба такрор шуд.`,
 };
 
+const MORE: Record<Locale, (n: number) => string> = {
+  ru: (n) => `🚨 ClawDesk: ещё ошибок за час — ${n}`,
+  en: (n) => `🚨 ClawDesk: ${n} more error(s) in the last hour`,
+  tg: (n) => `🚨 ClawDesk: дар як соат боз ${n} хато`,
+};
+const MODEL_HINT: Record<Locale, string> = {
+  ru: "Что сделать: модель агента не отвечает — кончился лимит или провайдер её не отдаёт. В панели откройте агента → «ИИ-модели» и добавьте запасную модель другого ИИ или поставьте её основной.",
+  en: "What to do: the agent's model is not answering: its limit ran out or the provider does not offer it. In the panel open the agent → “AI models” and add a backup model from another AI, or make it the main one.",
+  tg: "Чӣ бояд кард: модели агент ҷавоб намедиҳад — лимит тамом шуд ё провайдер онро намедиҳад. Дар панел агентро кушоед → «Моделҳои ИИ» ва модели эҳтиётии ИИ-и дигарро илова кунед ё онро асосӣ гузоред.",
+};
+
+/** A model that is out of its limit or not served to this account: the owner can fix it in the panel. */
+export const isModelUnavailable = (detail: string): boolean =>
+  /usage limit|model was not found|model_not_found|is not supported when using|all models failed|rate.?limit|quota|billing|insufficient credit/i.test(detail);
+
+/** After one message the rest of the hour's alerts come as one list, so a run of failures is one more message, not ten. */
+const DIGEST_MS = 60 * 60_000;
+const DIGEST_LINES = 10;
+
 /** The same error is sent once in this window; the next message says how often it came back. */
 const QUIET_MS = 30 * 60_000;
 const MAX_DETAIL = 700;
@@ -88,12 +107,33 @@ const OUTAGE_MIN_MS = 3 * 60_000;
 /** What the panel shows under System: the last alerts, whether sent or held back by the switch. */
 const KEPT = 20;
 
+/** Kept across restarts: the list, and when each error was last told (so a restart does not repeat them all). */
+export type AlertState = { recent: { at: number; what: string; detail: string }[]; sent: [key: string, last: { at: number; repeats: number }][] };
+export type AlertStore = { load: () => AlertState | null; save: (state: AlertState) => void };
+const REMEMBER_MS = 24 * 60 * 60_000;
+
 export class AlertService {
-  // shortcut: kept in memory, so a restart forgets what was sent; move to the database if repeats after restarts annoy.
   #sent = new Map<string, { at: number; repeats: number }>();
   #recent: { at: number; what: string; detail: string }[] = [];
+  #digestUntil = 0;
+  #held: { line: string; model: boolean }[] = [];
 
-  constructor(private readonly deps: { send: (text: string) => Promise<void>; locale: () => Locale; version: string; logger: Logger; now?: () => number; enabled?: () => boolean }) {}
+  constructor(private readonly deps: { send: (text: string) => Promise<void>; locale: () => Locale; version: string; logger: Logger; now?: () => number; enabled?: () => boolean; store?: AlertStore }) {
+    try {
+      const saved = deps.store?.load();
+      if (saved) {
+        this.#recent = saved.recent ?? [];
+        this.#sent = new Map(saved.sent ?? []);
+      }
+    } catch (error) {
+      deps.logger.warn({ reason: (error as Error).message }, "saved alerts not read");
+    }
+  }
+
+  #save(now: number): void {
+    for (const [key, last] of this.#sent) if (now - last.at > REMEMBER_MS) this.#sent.delete(key);
+    this.deps.store?.save({ recent: this.#recent, sent: [...this.#sent] });
+  }
 
   /** Newest first. */
   recent(): { at: number; what: string; detail: string }[] {
@@ -115,20 +155,43 @@ export class AlertService {
     const last = this.#sent.get(key);
     if (last && now - last.at < QUIET_MS) {
       last.repeats++;
+      this.#save(now);
       return;
     }
     this.#sent.set(key, { at: now, repeats: 0 });
     this.#recent = [{ at: now, what: scrub(what), detail: scrub(detail).slice(0, MAX_DETAIL) }, ...this.#recent].slice(0, KEPT);
+    this.#save(now);
     // Switched off: still listed in the panel, not sent.
     if (!send || this.deps.enabled?.() === false) return;
     const locale = this.deps.locale();
-    const text = [
-      TITLE[locale],
-      scrub(what),
-      scrub(detail).slice(0, MAX_DETAIL),
-      last?.repeats ? REPEATS[locale](last.repeats) : "",
-      `v${this.deps.version} · ${new Date(now).toISOString().slice(0, 16).replace("T", " ")} UTC`,
-    ].filter(Boolean).join("\n");
+    const repeats = last?.repeats ? REPEATS[locale](last.repeats) : "";
+    if (now < this.#digestUntil) {
+      if (!this.#held.length) setTimeout(() => this.flush(), this.#digestUntil - now).unref();
+      this.#held.push({ line: `• ${scrub(what)}: ${scrub(detail).slice(0, 200)}${repeats ? ` (${repeats})` : ""}`, model: isModelUnavailable(detail) });
+      return;
+    }
+    this.#digestUntil = now + DIGEST_MS;
+    this.#send([TITLE[locale], scrub(what), scrub(detail).slice(0, MAX_DETAIL), repeats, isModelUnavailable(detail) ? MODEL_HINT[locale] : ""], now);
+  }
+
+  /** Sends what the hour collected as one message; the next hour is collected the same way. */
+  flush(): void {
+    const held = this.#held;
+    this.#held = [];
+    if (!held.length) return;
+    try {
+      const now = (this.deps.now ?? Date.now)();
+      const locale = this.deps.locale();
+      this.#digestUntil = now + DIGEST_MS;
+      const rest = held.length - DIGEST_LINES;
+      this.#send([MORE[locale](held.length), ...held.slice(0, DIGEST_LINES).map((h) => h.line), rest > 0 ? `… +${rest}` : "", held.some((h) => h.model) ? MODEL_HINT[locale] : ""], now);
+    } catch (error) {
+      this.deps.logger.warn({ reason: (error as Error).message }, "alert not delivered");
+    }
+  }
+
+  #send(lines: string[], now: number): void {
+    const text = [...lines, `v${this.deps.version} · ${new Date(now).toISOString().slice(0, 16).replace("T", " ")} UTC`].filter(Boolean).join("\n");
     // A warning, never an error: an error here would raise an alert about the alert.
     void this.deps.send(text).catch((error: Error) => this.deps.logger.warn({ reason: error.message }, "alert not delivered"));
   }

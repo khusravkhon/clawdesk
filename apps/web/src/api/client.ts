@@ -165,6 +165,7 @@ import type {
   SaveAgentProfileRequest,
   SaveAsTemplateRequest,
   ModelChainDto,
+  ModelCheckDto,
   SaveModelChainRequest,
   TelegramPairingRequestDto,
   TelegramStatusDto,
@@ -551,6 +552,7 @@ export const api = {
     install: (pluginId: string) => post<InstallProviderResultDto>(`/api/ai/providers/${encodeURIComponent(pluginId)}/install`),
     activate: (body: ActivateApiKeyRequest) => post<ActivateResultDto>("/api/ai/activate", body),
     models: (agentId: string) => request<ModelChainDto>(`/api/ai/models?${q(agentId)}`),
+    checkModels: (agentId: string) => post<ModelCheckDto>(`/api/ai/models/check?${q(agentId)}`, {}),
     saveModels: (body: SaveModelChainRequest) =>
       request<ModelChainDto>("/api/ai/models", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
     signIn: {

@@ -5,7 +5,8 @@ import { buildApp } from "./app.js";
 import { loadConfig } from "./config.js";
 import { openDb } from "./db/client.js";
 import { createLogger } from "./lib/logger.js";
-import { AlertService, isFollowUpFailure, OutageWatch, runFailure } from "./alerts/alert-service.js";
+import { AlertService, type AlertState, isFollowUpFailure, OutageWatch, runFailure } from "./alerts/alert-service.js";
+import { ConfigWatch } from "./alerts/config-watch.js";
 import { alertsEnabled } from "./routes/alerts.js";
 import { PANEL_VERSION } from "./version.js";
 import { createGatewayService } from "./runtime.js";
@@ -140,13 +141,26 @@ const requests = new WorkRequestsService({
   send: async (agentId, message, idempotencyKey) => { await gateway.request("chat.send", { sessionKey: mainSessionKey(agentId), agentId, message, idempotencyKey }); },
 });
 
-const alerts = new AlertService({ send: (text) => telegram.sendToOwner(text), locale: () => space.get()?.locale ?? "ru", version: PANEL_VERSION, logger: logger.child({ component: "alerts" }), enabled: () => alertsEnabled(db) });
+const alerts = new AlertService({ send: (text) => telegram.sendToOwner(text), locale: () => space.get()?.locale ?? "ru", version: PANEL_VERSION, logger: logger.child({ component: "alerts" }), store: { load: () => getSetting<AlertState>(db, "alerts.state"), save: (state) => putSetting(db, "alerts.state", state) }, enabled: () => alertsEnabled(db) });
 reportError = (message, detail) => alerts.report(message, detail);
 const outage = new OutageWatch();
 setInterval(() => {
   const ended = outage.check(gateway.status.state, gateway.status.lastError ?? null, Date.now());
   if (ended) alerts.report(...ended);
 }, 10_000).unref();
+// Agents' rights, sandboxes, MCP and trusted plugins changed by someone other than the panel (an agent with a shell).
+const configWatch = new ConfigWatch();
+let configCheckedAt = Date.now();
+setInterval(() => {
+  if (gateway.status.state !== "connected") return;
+  const since = configCheckedAt;
+  void getConfig(gateway).then(({ config }) => {
+    configCheckedAt = Date.now();
+    // lastChangeAt is read after the config: a panel change that landed while it was being read counts too.
+    const changed = configWatch.check(config, gateway.lastChangeAt >= since);
+    if (changed.length) alerts.report("OpenClaw settings were changed outside the panel", changed.join(", "));
+  }).catch(() => undefined);
+}, 5 * 60_000).unref();
 gateway.onEvent((event) => {
   const failure = runFailure(event as { event?: string; payload?: unknown });
   if (failure) alerts.report(...failure, !isFollowUpFailure(failure[1]));

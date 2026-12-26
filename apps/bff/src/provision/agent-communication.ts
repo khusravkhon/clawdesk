@@ -68,8 +68,8 @@ export function sandboxPluginGate(policy: AgentTools = {}, pluginId: string): Ag
 
 /** OpenClaw 2026.8.35 names its cron tool "automations". */
 export const SCHEDULE_TOOL = "automations";
-/** A junior manages only the schedules it owns and searches only its own memory. */
-export const JUNIOR_SANDBOX_TOOLS = [SCHEDULE_TOOL, "memory_search", "memory_get"];
+/** A junior manages only the schedules it owns, searches only its own memory, and may look things up on the web. */
+export const JUNIOR_SANDBOX_TOOLS = [SCHEDULE_TOOL, "memory_search", "memory_get", "web_search", "web_fetch"];
 
 export function mainPluginPatch(config: CommunicationConfig, personal: { id: string; canAskMain: boolean }[], existing: ReadonlySet<string>) {
   const allowedAgentIds = personal.filter(({ id, canAskMain }) => canAskMain && existing.has(id)).map(({ id }) => id).sort();
