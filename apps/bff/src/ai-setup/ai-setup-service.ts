@@ -1,4 +1,4 @@
-import type { ActivateApiKeyRequest, ActivateResultDto, AiCatalogDto, AiStatusDto, InstallProviderResultDto, ModelChainDto, SaveModelChainRequest } from "@clawdesk/shared";
+import type { ActivateApiKeyRequest, ActivateResultDto, AiCatalogDto, AiStatusDto, InstallProviderResultDto, ModelChainDto, ModelCheckDto, SaveModelChainRequest } from "@clawdesk/shared";
 import type { Logger } from "pino";
 import { patchConfig } from "../gateway/config-patch.js";
 import type { GatewayService } from "../gateway/gateway-service.js";
@@ -115,6 +115,13 @@ export class AiSetupService {
   async modelChain(agentId: string): Promise<ModelChainDto> {
     const [chain, catalog] = await Promise.all([readChain(this.gateway, agentId), readCatalog(this.gateway)]);
     return { agentId, chain: toOptions(chain, catalog), choices: choicesFor(agentId, chain, catalog) };
+  }
+
+  /** One real request through the agent's models: "connected" only says a key exists, not that the limit is left. */
+  async checkModels(agentId: string): Promise<ModelCheckDto> {
+    const res = await this.gateway.request<{ ok: boolean; modelRef?: string; latencyMs?: number; status?: string; error?: string }>("openclaw.setup.verify", { agentId }, { timeoutMs: 90_000 });
+    this.logger.info({ agentId, ok: res.ok, status: res.status }, "model check");
+    return { ok: res.ok, modelRef: res.modelRef ?? null, latencyMs: res.latencyMs ?? null, error: res.ok ? null : (res.error ?? res.status ?? "no answer") };
   }
 
   async saveModelChain(req: SaveModelChainRequest): Promise<ModelChainDto> {

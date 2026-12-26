@@ -148,6 +148,15 @@ export const ModelChainDto = z.object({
 });
 export type ModelChainDto = z.infer<typeof ModelChainDto>;
 
+export const ModelCheckDto = z.object({
+  ok: z.boolean(),
+  /** The model that answered: not the main one when OpenClaw had to use a backup. */
+  modelRef: z.string().nullable(),
+  latencyMs: z.number().nullable(),
+  error: z.string().nullable(),
+});
+export type ModelCheckDto = z.infer<typeof ModelCheckDto>;
+
 export const SaveModelChainRequest = z.object({
   agentId: AgentId,
   chain: z.array(z.string().min(3).max(200)).min(1).max(1 + MAX_BACKUP_MODELS),
