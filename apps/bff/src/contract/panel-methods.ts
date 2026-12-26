@@ -19,7 +19,7 @@ export const PANEL_METHODS = [
   "plugins.install", "plugins.list", "plugins.setEnabled",
   "secrets.store.delete", "secrets.store.set",
   "send",
-  "sessions.create", "sessions.list", "sessions.usage",
+  "sessions.create", "sessions.list", "sessions.patch", "sessions.usage",
   "skills.install", "skills.search", "skills.status", "skills.upload.begin", "skills.upload.chunk", "skills.upload.commit",
   "tools.github.authorize.poll", "tools.github.authorize.start", "tools.github.configure", "tools.github.status",
   "wizard.cancel", "wizard.next", "wizard.start",

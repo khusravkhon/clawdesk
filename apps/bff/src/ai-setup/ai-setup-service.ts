@@ -7,7 +7,7 @@ import { findFlashModels, storeKeyWithModelViaWizard } from "./gemini-free-tier.
 import type { Db } from "../db/client.js";
 import { and, eq, inArray } from "drizzle-orm";
 import { agents } from "../db/schema.js";
-import { assertRoomForBackup, choicesFor, followerIds, keepAsBackup, ModelChainError, readCatalog, readChain, syncFollowers, toOptions, validateChain, writeChain } from "./model-chain.js";
+import { assertRoomForBackup, choicesFor, clearSessionPins, followerIds, keepAsBackup, ModelChainError, readCatalog, readChain, syncFollowers, toOptions, validateChain, writeChain } from "./model-chain.js";
 import { allowInstalledPlugin } from "../provision/plugin-allowlist.js";
 
 type ActivateResult = { ok: boolean; status?: string; modelRef?: string; latencyMs?: number; error?: string };
@@ -47,8 +47,28 @@ export class AiSetupService {
     try {
       const updated = await syncFollowers(this.gateway, this.db);
       if (updated.length) this.logger.info({ agents: updated }, "juniors follow the main agent's models");
+      await this.#unpin(updated);
     } catch (error) {
       this.logger.warn({ err: error }, "could not copy the main agent's models to juniors");
+    }
+  }
+
+  /**
+   * After the owner changes an agent's models: its chats stop holding an older model, juniors follow the main agent.
+   * shortcut: a junior signing in to its own subscription is not covered, only the main agent's sign-in; pass the agent from sign-in if that bites.
+   */
+  async modelsChanged(agentId: string): Promise<void> {
+    await this.#unpin([agentId]);
+    if (agentId === "main") await this.syncFollowers();
+  }
+
+  /** Never fails the caller: the models are already saved. */
+  async #unpin(agentIds: string[]): Promise<void> {
+    try {
+      const chats = await clearSessionPins(this.gateway, agentIds);
+      if (chats.length) this.logger.info({ chats }, "chats put back on their agent's models");
+    } catch (error) {
+      this.logger.warn({ err: error }, "could not put chats back on their agent's models");
     }
   }
 
@@ -105,13 +125,13 @@ export class AiSetupService {
     this.logger.info({ agentId: req.agentId, chain: req.chain }, "model chain saved");
     // A junior given its own list stops following the main agent's; otherwise the next sync puts the main list back.
     if (req.agentId !== "main" && JSON.stringify(req.chain) !== JSON.stringify(main) && followerIds(this.db).includes(req.agentId)) this.markOwnAi(req.agentId);
-    if (req.agentId === "main") await this.syncFollowers();
+    await this.modelsChanged(req.agentId);
     return this.modelChain(req.agentId);
   }
 
   async activateApiKey(req: ActivateApiKeyRequest): Promise<ActivateResultDto> {
     const result = await this.#activateApiKey(req);
-    if (result.ok && req.agentId === "main") await this.syncFollowers();
+    if (result.ok) await this.modelsChanged(req.agentId);
     return result;
   }
 

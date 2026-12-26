@@ -106,6 +106,21 @@ export async function writeChain(gateway: GatewayService, agentId: string, chain
   await patchConfig(gateway, { agents: { entries: { [agentId]: { model: { primary, fallbacks } } } } }, { replacePaths: [`agents.entries.${agentId}.model.fallbacks`], note });
 }
 
+type SessionRow = { key?: string; modelOverrideSource?: string | null; modelSelectionLocked?: boolean };
+
+/**
+ * A chat keeps the model picked in it (/model, an agent's own choice, an old fallback) and ignores the agent's
+ * list from then on: no backups, and a new main model never reaches it (OpenClaw docs, concepts/models.md).
+ * So after the owner changes an agent's models, its chats are put back on the list. Returns the chats changed.
+ */
+export async function clearSessionPins(gateway: GatewayService, agentIds: string[]): Promise<string[]> {
+  if (!agentIds.length) return [];
+  const { sessions = [] } = await gateway.request<{ sessions?: SessionRow[] }>("sessions.list", { limit: 500 });
+  const pinned = sessions.filter((s) => s.key && s.modelOverrideSource && !s.modelSelectionLocked && agentIds.includes(s.key.split(":")[1] ?? "")).map((s) => s.key!);
+  for (const key of pinned) await gateway.request("sessions.patch", { key, model: null });
+  return pinned;
+}
+
 export async function readCatalog(gateway: GatewayService): Promise<CatalogModel[]> {
   const [res, auth] = await Promise.all([
     gateway.request<{ models?: CatalogModel[] }>("models.list", { view: "all" }),

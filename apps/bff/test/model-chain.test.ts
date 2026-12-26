@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { FREE_MODEL_REF } from "@clawdesk/shared";
 import { describe, expect, it } from "vitest";
-import { assertRoomForBackup, baseRef, chainFromSetting, choicesFor, followerIds, ModelChainError, syncFollowers, toOptions, validateChain, withBackup, withoutSynthesizedCodexModels } from "../src/ai-setup/model-chain.js";
+import { assertRoomForBackup, baseRef, chainFromSetting, choicesFor, followerIds, clearSessionPins, ModelChainError, syncFollowers, toOptions, validateChain, withBackup, withoutSynthesizedCodexModels } from "../src/ai-setup/model-chain.js";
 import { openDb } from "../src/db/client.js";
 import { agents } from "../src/db/schema.js";
 import type { GatewayService } from "../src/gateway/gateway-service.js";
@@ -112,5 +112,30 @@ describe("juniors follow the main agent's models", () => {
       close();
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("chats after a model change", () => {
+  it("puts back only the pinned chats of the agents that changed", async () => {
+    const patched: unknown[] = [];
+    const gateway = {
+      request: async (method: string, params: unknown) => {
+        if (method === "sessions.list")
+          return {
+            sessions: [
+              { key: "agent:main:main", modelOverrideSource: "user" },
+              { key: "agent:main:telegram:1", modelOverrideSource: "auto" },
+              { key: "agent:main:cron:x", modelOverrideSource: null },
+              { key: "agent:main:acp", modelOverrideSource: "user", modelSelectionLocked: true },
+              { key: "agent:diet:main", modelOverrideSource: "user" },
+            ],
+          };
+        patched.push(params);
+        return { ok: true };
+      },
+    } as unknown as GatewayService;
+    expect(await clearSessionPins(gateway, ["main"])).toEqual(["agent:main:main", "agent:main:telegram:1"]);
+    expect(patched).toEqual([{ key: "agent:main:main", model: null }, { key: "agent:main:telegram:1", model: null }]);
+    expect(await clearSessionPins(gateway, [])).toEqual([]);
   });
 });

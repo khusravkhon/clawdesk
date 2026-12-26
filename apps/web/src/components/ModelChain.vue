@@ -30,6 +30,9 @@ const choices = computed(() => {
   return all.filter((m) => !inChain.has(m.ref)).map((m) => ({ label: `${m.label} · ${m.provider}`, value: m.ref }));
 });
 const notReady = computed(() => chain.value.some((m) => !m.ready));
+// One provider means one limit and one outage: the backups stop together with the main model (21.12.2026).
+// FreeLLMAPI is left out: it already rotates between providers itself.
+const oneProvider = computed(() => new Set(chain.value.map((m) => m.provider)).size === 1 && chain.value[0]!.provider !== "freellmapi");
 
 function fill(dto: ModelChainDto): void {
   data.value = dto;
@@ -119,6 +122,7 @@ onMounted(load);
       </ol>
       <p v-if="!chain.length" class="hint">{{ t("models.empty") }}</p>
       <n-alert v-if="notReady" type="warning" :bordered="false" class="block">{{ t("models.notReadyHint") }}</n-alert>
+      <n-alert v-if="oneProvider" type="warning" :bordered="false" class="block">{{ t("models.oneProvider") }}</n-alert>
 
       <div class="add">
         <n-select
