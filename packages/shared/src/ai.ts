@@ -136,6 +136,8 @@ export const ModelOptionDto = z.object({
   provider: z.string(),
   /** The agent has a working credential for this model's provider. */
   ready: z.boolean(),
+  /** The provider's usage limit is used up: when it resets (ms), or null when the provider does not say. Absent: no known limit. */
+  limitedUntil: z.number().nullable().optional(),
 });
 export type ModelOptionDto = z.infer<typeof ModelOptionDto>;
 

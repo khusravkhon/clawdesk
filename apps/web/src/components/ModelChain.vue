@@ -8,10 +8,11 @@ import { NAlert, NButton, NSelect, NSkeleton, useMessage } from "naive-ui";
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { api, ApiError } from "../api/client";
+import { formatDateTime } from "../format";
 import AiConnect from "./AiConnect.vue";
 
 const props = defineProps<{ agentId: string }>();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const message = useMessage();
 
 const data = ref<ModelChainDto | null>(null);
@@ -122,7 +123,8 @@ onMounted(load);
             {{ m.label }}
             <span class="provider">{{ m.provider }}</span>
           </span>
-          <span class="state" :class="{ off: !m.ready }">{{ m.ready ? t("models.ready") : t("models.notReady") }}</span>
+          <span v-if="m.limitedUntil !== undefined" class="state off">{{ m.limitedUntil ? t("models.limitedUntil", { time: formatDateTime(new Date(m.limitedUntil).toISOString(), locale) }) : t("models.limited") }}</span>
+          <span v-else class="state" :class="{ off: !m.ready }">{{ m.ready ? t("models.ready") : t("models.notReady") }}</span>
           <span class="actions">
             <n-button quaternary circle size="small" :disabled="i === 0" :aria-label="t('models.up')" @click="move(i, -1)">
               <template #icon><arrow-up :size="15" /></template>

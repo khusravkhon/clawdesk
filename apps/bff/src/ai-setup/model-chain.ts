@@ -17,7 +17,8 @@ import type { GatewayService } from "../gateway/gateway-service.js";
 
 type ModelSetting = string | { primary?: string; fallbacks?: string[] } | undefined;
 type AgentsConfig = { agents?: { defaults?: { model?: ModelSetting }; entries?: Record<string, { model?: ModelSetting }> } };
-export type CatalogModel = { id: string; name?: string; provider: string; available?: boolean };
+/** limitedUntil: the provider's usage window is used up; when it resets (ms), or null when OpenClaw does not say. */
+export type CatalogModel = { id: string; name?: string; provider: string; available?: boolean; limitedUntil?: number | null };
 
 /** FreeLLMAPI is for junior agents in personal mode only, never for the main agent. */
 const MAIN_FORBIDDEN_PROVIDERS = new Set(["freellmapi"]);
@@ -59,7 +60,7 @@ export function toOptions(refs: string[], catalog: CatalogModel[]): ModelOptionD
   return refs.map((ref) => {
     const model = byRef.get(baseRef(ref));
     const provider = model?.provider ?? baseRef(ref).split("/")[0] ?? "";
-    return { ref, label: model?.name ?? baseRef(ref).slice(provider.length + 1), provider, ready: model?.available ?? false };
+    return { ref, label: model?.name ?? baseRef(ref).slice(provider.length + 1), provider, ready: model?.available ?? false, ...(model?.limitedUntil !== undefined ? { limitedUntil: model.limitedUntil } : {}) };
   });
 }
 
@@ -127,10 +128,24 @@ export async function readCatalog(gateway: GatewayService): Promise<CatalogModel
     // Only narrows the list: without it the catalog is what OpenClaw says.
     gateway.request<{ providers?: AuthProvider[] }>("models.authStatus", { agentId: "main" }).catch(() => ({ providers: [] })),
   ]);
-  return withClaudePlanModels(withoutSynthesizedCodexModels(res.models ?? [], auth.providers ?? []));
+  return withLimits(withClaudePlanModels(withoutSynthesizedCodexModels(res.models ?? [], auth.providers ?? [])), auth.providers ?? []);
 }
 
-export type AuthProvider = { provider?: string; apiKey?: unknown; profiles?: { type?: string }[] };
+export type AuthProvider = { provider?: string; apiKey?: unknown; profiles?: { type?: string }[]; usage?: { windows?: { usedPercent?: number; resetAt?: number }[] } };
+
+/**
+ * "Connected" only says a credential exists. A subscription reports its usage windows (models.authStatus), so a
+ * provider whose window is used up is marked on its models with the time it resets.
+ * shortcut: the main agent's sign-in, as above; providers that report no usage (most API keys) are never marked.
+ */
+export function withLimits(models: CatalogModel[], providers: AuthProvider[]): CatalogModel[] {
+  const limits = new Map<string, number | null>();
+  for (const p of providers) {
+    const full = (p.usage?.windows ?? []).filter((w) => (w.usedPercent ?? 0) >= 100);
+    if (p.provider && full.length) limits.set(p.provider, Math.max(...full.map((w) => w.resetAt ?? 0)) || null);
+  }
+  return limits.size ? models.map((m) => (limits.has(m.provider) ? { ...m, limitedUntil: limits.get(m.provider)! } : m)) : models;
+}
 
 // OpenClaw 2026.8.35 adds an openai/gpt-5.5 row for every ChatGPT sign-in even when the account's own catalog
 // omits it (docs/providers/openai.md, "Catalog recovery"), and marks it available. On such an account OpenAI
