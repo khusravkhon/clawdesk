@@ -9,6 +9,7 @@ import { patchConfig } from "../gateway/config-patch.js";
 import type { GatewayService } from "../gateway/gateway-service.js";
 import { baseRef, readCatalog, readChain } from "../ai-setup/model-chain.js";
 import { findTemplate } from "./agent-profile.js";
+import { withReplyStyle } from "./reply-style.js";
 import { runSaga } from "./saga.js";
 import { juniorBlockFor, setNotionBlock } from "../sources/notion-pattern.js";
 import { agentCommunicationPatch, communicationReplacePaths, liveAgentIds, mainPluginPatch, personalAgents, personalAgentTools, type CommunicationConfig } from "./agent-communication.js";
@@ -159,6 +160,7 @@ export async function createJuniorAgent(deps: CreateAgentDeps, req: CreateAgentR
           // The owner's Notion pattern: results go to the main agent to be filed in Notion.
           const notion = req.canAskMain ? juniorBlockFor(db) : null;
           if (notion) files["AGENTS.md"] = setNotionBlock(files["AGENTS.md"], notion);
+          files["AGENTS.md"] = withReplyStyle(files["AGENTS.md"]);
           for (const name of WORKSPACE_FILES) await gateway.request("agents.files.set", { agentId, name, content: files[name] });
         },
       },

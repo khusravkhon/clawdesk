@@ -6,6 +6,7 @@ import type { Logger } from "pino";
 import type { Db } from "../db/client.js";
 import { agents, agentSourceGrants, dataSources, schedules, userTemplates } from "../db/schema.js";
 import type { GatewayService } from "../gateway/gateway-service.js";
+import { REPLY_STYLE_MARK } from "./reply-style.js";
 
 // Editing a junior agent after creation (name, emoji, its workspace files) and saving it as one of the
 // owner's own templates ("My templates"). A saved template works like a built-in one in the builder:
@@ -16,7 +17,7 @@ export type ProfileDeps = { gateway: GatewayService; db: Db; logger: Logger };
 const FILE_NAMES = { soul: "SOUL.md", user: "USER.md", agents: "AGENTS.md" } as const satisfies Record<keyof AgentFiles, string>;
 
 /** Blocks create-agent appends to AGENTS.md (the agent's folder, or data from the main agent); a template gets them again. */
-const PANEL_BLOCKS = ["\n\n## Твоя папка (ClawDesk)", "\n\n## Данные от главного (ClawDesk)", "\n\n<!-- clawdesk:notion:start"];
+const PANEL_BLOCKS = ["\n\n## Твоя папка (ClawDesk)", "\n\n## Данные от главного (ClawDesk)", "\n\n<!-- clawdesk:notion:start", REPLY_STYLE_MARK];
 
 export class AgentProfileError extends Error {
   constructor(
