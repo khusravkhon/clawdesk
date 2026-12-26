@@ -44,6 +44,8 @@ const gatewayPolicy: ReadPolicy = (method) => READ_TTL_MS[method] ?? (NEUTRAL.ha
 
 export class ReadCache {
   #answers = new Map<string, { at: number; value: Promise<unknown> }>();
+  /** When the panel last sent a request that changes something (start or end of it). */
+  lastChangeAt = 0;
 
   /** policy: milliseconds an answer is reused, "neutral" for a request that changes nothing, undefined for a change. */
   constructor(private readonly now: () => number = Date.now, private readonly policy: ReadPolicy = gatewayPolicy) {}
@@ -57,7 +59,11 @@ export class ReadCache {
       // the old state meanwhile, and the screen that made the change would then show it as not saved.
       const all = changesCatalog(method, params);
       this.clear(all);
-      return ask().finally(() => this.clear(all));
+      this.lastChangeAt = this.now();
+      return ask().finally(() => {
+        this.lastChangeAt = this.now();
+        this.clear(all);
+      });
     }
     const key = `${method} ${JSON.stringify(params ?? {})}`;
     const hit = this.#answers.get(key);

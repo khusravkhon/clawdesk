@@ -4,7 +4,7 @@ import path from "node:path";
 import Fastify from "fastify";
 import pino from "pino";
 import { describe, expect, it } from "vitest";
-import { AlertService, isFollowUpFailure, OutageWatch } from "../src/alerts/alert-service.js";
+import { AlertService, type AlertState, isFollowUpFailure, OutageWatch } from "../src/alerts/alert-service.js";
 import { openDb } from "../src/db/client.js";
 import { alertsEnabled, registerAlertRoutes } from "../src/routes/alerts.js";
 
@@ -33,6 +33,18 @@ describe("alerts: the switch, the list and Gateway outages", () => {
     expect(alerts.recent()).toHaveLength(3);
     expect(sent).toHaveLength(1);
     expect(sent[0]).toContain("unavailable");
+  });
+
+  it("a restart keeps the list and does not tell the same error again", () => {
+    let saved: AlertState | null = null;
+    const store = { load: () => saved, save: (state: AlertState) => { saved = structuredClone(state); } };
+    const sent: string[] = [];
+    const make = () => new AlertService({ send: async (text) => { sent.push(text); }, locale: () => "en", version: "1", logger: pino({ level: "silent" }), now: () => 5 * MIN, store });
+    make().report("POST /api/agents → 502", "first");
+    const restarted = make();
+    expect(restarted.recent().map((a) => a.what)).toEqual(["POST /api/agents → 502"]);
+    restarted.report("POST /api/agents → 502", "first");
+    expect(sent).toHaveLength(1);
   });
 
   it("switched off: listed in the panel, not sent; the switch is kept in the database", async () => {

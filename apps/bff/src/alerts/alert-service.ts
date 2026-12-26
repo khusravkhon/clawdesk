@@ -107,14 +107,33 @@ const OUTAGE_MIN_MS = 3 * 60_000;
 /** What the panel shows under System: the last alerts, whether sent or held back by the switch. */
 const KEPT = 20;
 
+/** Kept across restarts: the list, and when each error was last told (so a restart does not repeat them all). */
+export type AlertState = { recent: { at: number; what: string; detail: string }[]; sent: [key: string, last: { at: number; repeats: number }][] };
+export type AlertStore = { load: () => AlertState | null; save: (state: AlertState) => void };
+const REMEMBER_MS = 24 * 60 * 60_000;
+
 export class AlertService {
-  // shortcut: kept in memory, so a restart forgets what was sent; move to the database if repeats after restarts annoy.
   #sent = new Map<string, { at: number; repeats: number }>();
   #recent: { at: number; what: string; detail: string }[] = [];
   #digestUntil = 0;
   #held: { line: string; model: boolean }[] = [];
 
-  constructor(private readonly deps: { send: (text: string) => Promise<void>; locale: () => Locale; version: string; logger: Logger; now?: () => number; enabled?: () => boolean }) {}
+  constructor(private readonly deps: { send: (text: string) => Promise<void>; locale: () => Locale; version: string; logger: Logger; now?: () => number; enabled?: () => boolean; store?: AlertStore }) {
+    try {
+      const saved = deps.store?.load();
+      if (saved) {
+        this.#recent = saved.recent ?? [];
+        this.#sent = new Map(saved.sent ?? []);
+      }
+    } catch (error) {
+      deps.logger.warn({ reason: (error as Error).message }, "saved alerts not read");
+    }
+  }
+
+  #save(now: number): void {
+    for (const [key, last] of this.#sent) if (now - last.at > REMEMBER_MS) this.#sent.delete(key);
+    this.deps.store?.save({ recent: this.#recent, sent: [...this.#sent] });
+  }
 
   /** Newest first. */
   recent(): { at: number; what: string; detail: string }[] {
@@ -136,10 +155,12 @@ export class AlertService {
     const last = this.#sent.get(key);
     if (last && now - last.at < QUIET_MS) {
       last.repeats++;
+      this.#save(now);
       return;
     }
     this.#sent.set(key, { at: now, repeats: 0 });
     this.#recent = [{ at: now, what: scrub(what), detail: scrub(detail).slice(0, MAX_DETAIL) }, ...this.#recent].slice(0, KEPT);
+    this.#save(now);
     // Switched off: still listed in the panel, not sent.
     if (!send || this.deps.enabled?.() === false) return;
     const locale = this.deps.locale();

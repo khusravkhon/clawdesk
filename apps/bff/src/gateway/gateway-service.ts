@@ -206,6 +206,11 @@ export class GatewayService {
     });
   }
 
+  /** When the panel last asked the Gateway to change something. */
+  get lastChangeAt(): number {
+    return this.#reads.lastChangeAt;
+  }
+
   async request<T = Record<string, unknown>>(method: string, params: unknown = {}, opts?: GatewayClientRequestOptions): Promise<T> {
     if (!this.#client || this.#status.state !== "connected") {
       throw new GatewayUnavailableError(this.#status);
