@@ -115,5 +115,14 @@ for (const [name, { file }] of Object.entries(fix ?? {})) {
 if (!fix) console.log(`OpenClaw ${version} needs no fixes`);
 '
 
+step "OpenClaw still words the errors the panel recognises (apps/bff/src/alerts/alert-service.ts)"
+"${COMPOSE[@]}" exec -T gateway sh -c '
+for words in "already has an active turn claim" "plugin generation was superseded" "missing-transcript"; do
+  grep -rqF --include=*.js "$words" /app/dist || { echo "OpenClaw no longer says: $words"; exit 1; }
+  echo "found: $words"
+done
+[ -L /home/node/.claude/projects ] || { echo "Claude Code transcripts are not linked into ~/.claude/projects"; exit 1; }
+echo "Claude Code transcripts linked"'
+
 step "Contract smoke test"
 "${COMPOSE[@]}" exec -T -e OPENCLAW_EXPECTED_VERSION="$VERSION" panel node dist/contract/smoke.js
