@@ -316,6 +316,7 @@
     "ready": "connected",
     "notReady": "no access",
     "notReadyHint": "OpenClaw skips a model marked “no access”: it has no key or subscription connected, or the provider is not offering it to your account right now. Connect it with “Connect a new AI” or remove it from the list. “Connected” does not check limits.",
+    "oneProvider": "Every model in the list comes from one AI. When its limit runs out or it stops answering, the agent goes silent: there is nothing to switch to. Add a backup model from another AI.",
     "up": "Move up",
     "down": "Move down",
     "remove": "Remove",
