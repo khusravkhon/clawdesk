@@ -1,4 +1,5 @@
 import { FolderSyncStatusesDto, type OpenClawUpdateDto, type PullRequestDto, type TeamRepoStatusDto } from "@clawdesk/shared";
+import http from "node:http";
 import { ReadCache } from "./read-cache.js";
 
 // Client for the ClawDesk bridge in the Gateway container (deploy/clawdesk-bridge.mjs):
@@ -55,6 +56,28 @@ const BRIDGE_READ_TTL_MS: Record<string, number> = {
   // docker stats takes two seconds and a little CPU itself: several open tabs share one reading.
   "GET /system/load": 10_000,
 };
+
+/**
+ * Node's fetch gives up when no answer has started within five minutes, whatever its signal allows ("fetch
+ * failed"). The bridge answers a backup, a clone or an import only when it is done, so a nightly backup that
+ * took longer was reported as failed although it was made (28.12.2026). Such calls go through node:http, which
+ * waits as long as it is told.
+ */
+const FETCH_WAITS_MS = 5 * 60_000;
+
+export function patientRequest(url: string, init: { method: string; headers: Record<string, string>; body?: string; timeoutMs: number }): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const req = http.request(url, { method: init.method, headers: init.headers, timeout: init.timeoutMs }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (chunk: Buffer) => chunks.push(chunk));
+      res.on("end", () => resolve(new Response(Buffer.concat(chunks), { status: res.statusCode ?? 502 })));
+      res.on("error", reject);
+    });
+    req.on("timeout", () => req.destroy(new Error(`no answer in ${Math.round(init.timeoutMs / 60_000)} min`)));
+    req.on("error", reject);
+    req.end(init.body);
+  });
+}
 
 export class BridgeClient {
   // Every other GET (progress, sync, builds) must stay live: it is neither reused nor empties the cache.
@@ -476,12 +499,11 @@ export class BridgeClient {
   async #send<T>(method: "GET" | "POST", path: string, body: unknown, timeoutMs: number): Promise<T> {
     let res: Response;
     try {
-      res = await this.fetchImpl(`${this.baseUrl}${path}`, {
-        method,
-        headers: { authorization: `Bearer ${this.token}`, ...(body ? { "content-type": "application/json" } : {}) },
-        body: body ? JSON.stringify(body) : undefined,
-        signal: AbortSignal.timeout(timeoutMs),
-      });
+      const headers = { authorization: `Bearer ${this.token}`, ...(body ? { "content-type": "application/json" } : {}) };
+      const payload = body ? JSON.stringify(body) : undefined;
+      res = timeoutMs >= FETCH_WAITS_MS && this.fetchImpl === fetch
+        ? await patientRequest(`${this.baseUrl}${path}`, { method, headers, body: payload, timeoutMs })
+        : await this.fetchImpl(`${this.baseUrl}${path}`, { method, headers, body: payload, signal: AbortSignal.timeout(timeoutMs) });
     } catch (error) {
       throw new BridgeError("bridge_unavailable", `ClawDesk bridge did not answer: ${(error as Error).message}`);
     }
